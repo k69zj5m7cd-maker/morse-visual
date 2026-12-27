@@ -1,0 +1,4744 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#070908">
+<meta name="description" content="摩斯电码互动练习：字母树用圆点与长圆角矩形区分点划，支持文本发报、单键/双键自动键发报，以及看文本打电码的练习模式。">
+<title>MORSE CODE · 摩斯电码互动练习</title>
+<style>
+  :root {
+      --bg: #050706;
+      --ink: #f4f2eb;
+      --ink-soft: #cfd8d2;
+      --muted: #87958e;
+      --faint: #5f6c65;
+      --line: rgba(255, 255, 255, .08);
+      --line-strong: rgba(255, 255, 255, .15);
+      --green: #a8ff6a;
+      --amber: #ffd166;
+      --red: #ff8a7a;
+      --panel-w: 304px;
+      --tree-max: 640px;
+      --key-max: 700px;
+      --font-sans: "Avenir Next", "Helvetica Neue", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "SF Mono", "Cascadia Mono", "Roboto Mono", Consolas, monospace;
+    }
+  
+    * { box-sizing: border-box; }
+  
+    html { -webkit-text-size-adjust: 100%; }
+  
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100svh;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      background:
+        radial-gradient(1100px 640px at 16% 4%, rgba(255, 196, 84, .075), transparent 62%),
+        radial-gradient(920px 640px at 86% 96%, rgba(140, 255, 110, .055), transparent 64%),
+        linear-gradient(180deg, #080b09 0%, #040605 100%);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+    }
+  
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      opacity: .045;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      background-size: 180px 180px;
+      mix-blend-mode: overlay;
+    }
+  
+    button, input { font-family: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+  
+    .stage {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 24px;
+    }
+  
+    /* ─────────────────────────  Device shell  ───────────────────────── */
+  
+    .device {
+      position: relative;
+      width: min(1130px, 100%);
+      padding: 1.5px;
+      border-radius: 36px;
+      background: linear-gradient(140deg,
+        rgba(255, 255, 255, .62) 0%,
+        rgba(208, 218, 211, .22) 10%,
+        rgba(255, 255, 255, .055) 34%,
+        rgba(255, 255, 255, .045) 62%,
+        rgba(220, 230, 222, .24) 89%,
+        rgba(255, 255, 255, .5) 100%);
+      box-shadow:
+        0 60px 120px -40px rgba(0, 0, 0, .92),
+        0 34px 64px -34px rgba(0, 0, 0, .75),
+        0 0 100px -46px rgba(150, 255, 130, .22);
+      animation: deviceIn .75s cubic-bezier(.2, .8, .2, 1) both;
+    }
+  
+    @keyframes deviceIn {
+      from { opacity: 0; transform: translateY(14px) scale(.992); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+  
+    .deck {
+      position: relative;
+      border-radius: 34.5px;
+      padding: 22px 30px 22px;
+      background:
+        radial-gradient(90% 85% at 22% 0%, rgba(255, 208, 120, .05), transparent 55%),
+        radial-gradient(80% 90% at 78% 0%, rgba(157, 255, 128, .035), transparent 55%),
+        linear-gradient(160deg, #1a201c 0%, #111512 34%, #0a0c0b 72%, #080a09 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .09),
+        inset 0 0 0 1px rgba(0, 0, 0, .55),
+        inset 0 -1px 0 rgba(255, 255, 255, .04);
+      overflow: hidden;
+    }
+  
+    .deck::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(255, 255, 255, .035), transparent 20%);
+    }
+  
+    /* ─────────────────────────  Header  ───────────────────────── */
+  
+    .topbar {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      min-height: 40px;
+      padding: 0 6px;
+    }
+  
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      user-select: none;
+    }
+  
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 28px;
+      padding: 0 8px;
+      flex: 0 0 auto;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, .09);
+      background: rgba(255, 255, 255, .025);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px rgba(168, 255, 106, .5);
+    }
+
+    .brand-dash {
+      width: 22px;
+      height: 8px;
+      border-radius: 4px;
+      background: var(--amber);
+      box-shadow: 0 0 10px rgba(255, 209, 102, .32);
+    }
+
+    .brand-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-size: 17px;
+      line-height: 1;
+      font-weight: 600;
+      letter-spacing: .12em;
+      color: #f4f2eb;
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      font-size: 9.5px;
+      line-height: 1;
+      font-weight: 500;
+      letter-spacing: .13em;
+      color: #7f8c85;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    html[lang="en"] .brand-title { letter-spacing: .015em; }
+    html[lang="zh-CN"] .brand-sub { text-transform: none; letter-spacing: .1em; }
+
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      flex: 0 0 auto;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, .075);
+      background: rgba(3, 6, 5, .34);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, .32);
+    }
+
+    .lang-btn {
+      height: 26px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: #84928a;
+      font-size: 10.5px;
+      line-height: 1;
+      font-weight: 600;
+      letter-spacing: .06em;
+      cursor: pointer;
+      transition: color .16s ease, background .16s ease, box-shadow .16s ease;
+    }
+
+    .lang-btn:hover { color: #f1efe8; }
+
+    .lang-btn.is-active {
+      color: #f8f6ef;
+      background: rgba(255, 255, 255, .1);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 2px 8px -4px rgba(0, 0, 0, .7);
+    }
+  
+    /* ─────────────────────────  Layout  ───────────────────────── */
+  
+    .workspace {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--panel-w);
+      column-gap: 28px;
+      align-items: stretch;
+      margin-top: 4px;
+    }
+  
+    /* ─────────────────────────  Tree stage  ───────────────────────── */
+  
+    .tree-pane {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 11px;
+      padding: 0;
+    }
+
+    .tree-legend {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 14px;
+      width: 100%;
+      max-width: var(--tree-max);
+      margin: 0 auto;
+      padding: 0 6px;
+      color: #7f8c85;
+      font-size: 10.5px;
+      line-height: 1.5;
+      letter-spacing: .02em;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #b1ff73;
+      box-shadow: 0 0 8px rgba(168, 255, 106, .34);
+      flex: 0 0 auto;
+    }
+
+    .legend-dash {
+      width: 22px;
+      height: 8px;
+      border-radius: 4px;
+      background: #ffd166;
+      box-shadow: 0 0 8px rgba(255, 209, 102, .28);
+      flex: 0 0 auto;
+    }
+
+    .legend-note {
+      color: #68766f;
+      letter-spacing: .015em;
+    }
+  
+    .tree-wrap {
+      position: relative;
+      width: 100%;
+      max-width: var(--tree-max);
+      margin: 0 auto;
+      border-radius: 20px;
+      background: radial-gradient(56% 62% at 50% 40%, rgba(255, 201, 85, .05), transparent 72%);
+    }
+  
+    .tree {
+      display: block;
+      width: 100%;
+      height: auto;
+      overflow: visible;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+  
+    .tree text {
+      font-family: var(--font-sans);
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  
+    .tree-foot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      width: 100%;
+      max-width: var(--tree-max);
+      min-height: 18px;
+      margin: 0 auto;
+      padding: 0 8px;
+      color: #7d8b84;
+      font-size: 11.5px;
+      line-height: 1.5;
+      letter-spacing: .02em;
+    }
+  
+    .tree-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+    }
+  
+    .hint-mark {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 9px rgba(168, 255, 106, .62);
+      flex: 0 0 auto;
+    }
+  
+    .swipe-hint {
+      display: none;
+      color: #6e7c75;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+  
+    .swipe-hint::before {
+      content: "·";
+      margin-right: 10px;
+      opacity: .55;
+    }
+  
+    /* ─────────────────────────  SVG tree  ───────────────────────── */
+  
+    .edge { pointer-events: none; }
+  
+    .wire {
+      fill: none;
+      stroke: rgba(200, 216, 207, .42);
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: stroke .18s ease, filter .2s ease, stroke-width .18s ease;
+    }
+  
+    .edge.rest[data-sym="dot"] .wire { stroke: rgba(168, 255, 106, .5); }
+    .edge.rest[data-sym="dash"] .wire { stroke: rgba(255, 209, 102, .54); }
+  
+    .edge.lit .wire { stroke-width: 2.2; }
+    .edge.lit[data-sym="dot"] .wire {
+      stroke: rgba(176, 255, 112, .98);
+      filter: drop-shadow(0 0 4px rgba(150, 255, 90, .64));
+    }
+    .edge.lit[data-sym="dash"] .wire {
+      stroke: rgba(255, 214, 118, .98);
+      filter: drop-shadow(0 0 4px rgba(255, 190, 70, .64));
+    }
+  
+    .node {
+      cursor: pointer;
+      outline: none;
+      --glow: rgba(168, 255, 106, .82);
+    }
+  
+    .node[data-sym="dash"] { --glow: rgba(255, 209, 102, .84); }
+    .node-root { cursor: default; --glow: rgba(255, 209, 102, .86); }
+  
+    .node-shape {
+      stroke: rgba(214, 226, 218, .58);
+      stroke-width: 1.6;
+      transition: fill .16s ease, stroke .16s ease, filter .22s ease;
+    }
+  
+    .node[data-sym="dot"] .node-shape { fill: url(#dotDark); }
+    .node[data-sym="dash"] .node-shape { fill: url(#pillDark); }
+  
+    .node[data-sym="dot"].rest .node-shape {
+      fill: url(#dotRest);
+      stroke: #e2f6d5;
+    }
+    .node[data-sym="dash"].rest .node-shape {
+      fill: url(#dashRest);
+      stroke: #f0e2c2;
+    }
+    .node.rest .node-shape { filter: drop-shadow(0 0 5px rgba(255, 255, 255, .08)); }
+    .node[data-sym="dot"].rest.target .node-shape { filter: drop-shadow(0 0 6px rgba(168, 255, 106, .34)); }
+    .node[data-sym="dash"].rest.target .node-shape { filter: drop-shadow(0 0 6px rgba(255, 209, 102, .34)); }
+  
+    .node[data-sym="dot"].lit .node-shape {
+      fill: url(#dotLit);
+      stroke: #f7ffed;
+      filter: drop-shadow(0 0 6px var(--glow));
+    }
+    .node[data-sym="dash"].lit .node-shape {
+      fill: url(#dashLit);
+      stroke: #fff7e4;
+      filter: drop-shadow(0 0 7px var(--glow));
+    }
+    .node.lit.target .node-shape { filter: drop-shadow(0 0 11px var(--glow)); }
+  
+    .node:hover .node-shape { stroke: rgba(248, 246, 239, .96); }
+    .node:hover .node-label { fill: #ffffff; }
+  
+    .node-label {
+      fill: #d9e1dc;
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      transition: fill .16s ease;
+    }
+  
+    .node.rest .node-label { fill: #f2f6f3; }
+    .node.lit .node-label { fill: #ffffff; }
+  
+    .focus-ring {
+      fill: none;
+      stroke: var(--amber);
+      stroke-width: 1.5;
+      stroke-dasharray: 3 3.5;
+      stroke-linecap: round;
+      opacity: 0;
+      pointer-events: none;
+    }
+  
+    .node:focus-visible .focus-ring { opacity: .95; }
+  
+    .node-hit {
+      fill: transparent;
+      pointer-events: all;
+    }
+  
+    .node.ping { animation: nodePing .58s ease-out both; }
+  
+    @keyframes nodePing {
+      0% { filter: brightness(1.38) drop-shadow(0 0 14px var(--glow)); }
+      100% { filter: brightness(1) drop-shadow(0 0 0 transparent); }
+    }
+  
+    /* Root beacon */
+    .root-stem,
+    .root-prongs {
+      fill: none;
+      stroke: rgba(255, 209, 102, .88);
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: stroke .16s ease, filter .22s ease;
+    }
+  
+    .root-dish {
+      fill: url(#rootDark);
+      stroke: rgba(255, 209, 102, .88);
+      stroke-width: 1.8;
+      stroke-linejoin: round;
+      transition: fill .16s ease, stroke .16s ease, filter .22s ease;
+    }
+  
+    .root-tip { fill: var(--amber); transition: fill .16s ease, filter .2s ease; }
+    .root-core { fill: #ffd980; transition: fill .16s ease; }
+  
+    .node-root.rest .root-dish {
+      fill: url(#rootRest);
+      stroke: #f1d28b;
+      filter: drop-shadow(0 0 6px rgba(255, 204, 85, .34));
+    }
+    .node-root.rest .root-stem,
+    .node-root.rest .root-prongs { stroke: #f1d28b; }
+    .node-root.rest .root-tip { fill: #ffe5a8; }
+  
+    .node-root.lit .root-dish {
+      fill: url(#rootLit);
+      stroke: #fff8e3;
+      filter: drop-shadow(0 0 10px rgba(255, 204, 85, .8));
+    }
+    .node-root.lit .root-stem,
+    .node-root.lit .root-prongs {
+      stroke: #ffe8b2;
+      filter: drop-shadow(0 0 5px rgba(255, 204, 85, .8));
+    }
+    .node-root.lit .root-tip { fill: #fff9e8; filter: drop-shadow(0 0 4px rgba(255, 215, 120, .9)); }
+    .node-root.lit .root-core { fill: #fffdf5; }
+  
+    /* ─────────────────────────  Manual telegraph key  ───────────────────────── */
+  
+    .key-module {
+      position: relative;
+      width: 100%;
+      max-width: var(--key-max);
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 168px minmax(0, 1fr) 164px;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 14px;
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, .075);
+      background: linear-gradient(180deg, rgba(255, 255, 255, .038), rgba(255, 255, 255, .012));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045), 0 12px 26px -20px rgba(0, 0, 0, .8);
+      transition: border-color .2s ease, box-shadow .2s ease;
+    }
+  
+    .key-module[data-state="pressing"] {
+      border-color: rgba(168, 255, 106, .26);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 0 0 3px rgba(168, 255, 106, .05);
+    }
+  
+    .key-module[data-state="pressing"][data-long="true"] {
+      border-color: rgba(255, 209, 102, .32);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 0 0 3px rgba(255, 209, 102, .06);
+    }
+  
+    .morse-key {
+      position: relative;
+      width: 100%;
+      height: 56px;
+      padding: 0 10px 0 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 15px;
+      border: 1px solid rgba(255, 255, 255, .14);
+      background: linear-gradient(180deg, #28302b 0%, #181d1a 52%, #101412 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .14),
+        inset 0 -3px 6px rgba(0, 0, 0, .45),
+        0 10px 20px -12px rgba(0, 0, 0, .85);
+      color: #f0f0e9;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      transition: transform .09s ease, border-color .16s ease, box-shadow .18s ease, background .18s ease, color .16s ease;
+    }
+  
+    .morse-key:hover { border-color: rgba(255, 255, 255, .24); }
+    .morse-key:focus-visible { outline: 2px solid rgba(255, 209, 102, .75); outline-offset: 3px; }
+  
+    .key-knob {
+      width: 22px;
+      height: 22px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 28%, #79867e 0%, #333c37 48%, #151a17 100%);
+      border: 1px solid rgba(255, 255, 255, .24);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, .25), 0 2px 6px rgba(0, 0, 0, .55), 0 0 0 3px rgba(0, 0, 0, .22);
+      transition: background .16s ease, box-shadow .2s ease, border-color .16s ease;
+    }
+  
+    .key-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: .06em;
+      white-space: nowrap;
+    }
+  
+    .morse-key kbd {
+      margin-left: auto;
+      padding: 3px 5px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-bottom-width: 2px;
+      background: rgba(0, 0, 0, .24);
+      color: #8f9c95;
+      font-family: var(--font-mono);
+      font-size: 8px;
+      line-height: 1;
+      letter-spacing: .05em;
+      transition: color .16s, border-color .16s;
+    }
+  
+    .morse-key.is-pressing { transform: translateY(2px) scale(.992); }
+  
+    .morse-key.is-pressing:not(.is-long) {
+      border-color: rgba(168, 255, 106, .62);
+      background: linear-gradient(180deg, #1c2a1c 0%, #131c13 55%, #0c120c 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .08),
+        inset 0 -1px 3px rgba(0, 0, 0, .5),
+        0 0 0 3px rgba(168, 255, 106, .1),
+        0 0 22px -4px rgba(168, 255, 106, .32);
+      color: #e9ffd6;
+    }
+  
+    .morse-key.is-pressing:not(.is-long) .key-knob {
+      background: radial-gradient(circle at 35% 28%, #f6ffde 0%, #aeff70 45%, #5fbf2f 100%);
+      border-color: rgba(236, 255, 214, .85);
+      box-shadow: 0 0 14px rgba(168, 255, 106, .7), inset 0 1px 1px rgba(255, 255, 255, .5);
+    }
+  
+    .morse-key.is-long {
+      border-color: rgba(255, 209, 102, .7);
+      background: linear-gradient(180deg, #2b2414 0%, #1d180d 55%, #120f08 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .08),
+        inset 0 -1px 3px rgba(0, 0, 0, .5),
+        0 0 0 3px rgba(255, 209, 102, .1),
+        0 0 24px -4px rgba(255, 193, 72, .35);
+      color: #fff0cf;
+    }
+  
+    .morse-key.is-long .key-knob {
+      background: radial-gradient(circle at 35% 28%, #fff8df 0%, #ffd35f 45%, #c7871e 100%);
+      border-color: rgba(255, 240, 204, .88);
+      box-shadow: 0 0 14px rgba(255, 193, 72, .72), inset 0 1px 1px rgba(255, 255, 255, .55);
+    }
+  
+    .morse-key.is-pressing kbd { color: #b8c5bd; border-color: rgba(255, 255, 255, .2); }
+  
+    .paddle-keys {
+      display: none;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 7px;
+      width: 100%;
+    }
+  
+    .key-module[data-keymode="paddle"] .morse-key { display: none; }
+    .key-module[data-keymode="paddle"] .paddle-keys { display: grid; }
+  
+    .paddle {
+      position: relative;
+      min-width: 0;
+      height: 56px;
+      padding: 0 7px 0 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border-radius: 15px;
+      border: 1px solid rgba(255, 255, 255, .14);
+      background: linear-gradient(180deg, #28302b 0%, #181d1a 52%, #101412 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .14),
+        inset 0 -3px 6px rgba(0, 0, 0, .45),
+        0 10px 20px -12px rgba(0, 0, 0, .85);
+      color: #dfe6e1;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      transition: transform .09s ease, border-color .16s ease, box-shadow .18s ease, background .18s ease, color .16s ease;
+    }
+  
+    .paddle:hover { border-color: rgba(255, 255, 255, .24); }
+    .paddle:focus-visible { outline: 2px solid rgba(255, 209, 102, .75); outline-offset: 3px; }
+  
+    .paddle .key-knob { width: 19px; height: 19px; }
+  
+    .paddle-name {
+      font-size: 13px;
+      line-height: 1;
+      font-weight: 600;
+      letter-spacing: .04em;
+      white-space: nowrap;
+    }
+  
+    .paddle kbd {
+      margin-left: auto;
+      padding: 2px 4px;
+      border-radius: 5px;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-bottom-width: 2px;
+      background: rgba(0, 0, 0, .24);
+      color: #8f9c95;
+      font-family: var(--font-mono);
+      font-size: 8px;
+      line-height: 1;
+      transition: color .16s, border-color .16s;
+    }
+  
+    .paddle-dot.is-pressing,
+    .paddle-dot.is-sending {
+      transform: translateY(2px) scale(.986);
+      border-color: rgba(168, 255, 106, .62);
+      background: linear-gradient(180deg, #1c2a1c 0%, #131c13 55%, #0c120c 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .08),
+        inset 0 -1px 3px rgba(0, 0, 0, .5),
+        0 0 0 3px rgba(168, 255, 106, .1),
+        0 0 22px -4px rgba(168, 255, 106, .32);
+      color: #e9ffd6;
+    }
+  
+    .paddle-dot.is-pressing .key-knob,
+    .paddle-dot.is-sending .key-knob {
+      background: radial-gradient(circle at 35% 28%, #f6ffde 0%, #aeff70 45%, #5fbf2f 100%);
+      border-color: rgba(236, 255, 214, .85);
+      box-shadow: 0 0 14px rgba(168, 255, 106, .7), inset 0 1px 1px rgba(255, 255, 255, .5);
+    }
+  
+    .paddle-dash.is-pressing,
+    .paddle-dash.is-sending {
+      transform: translateY(2px) scale(.986);
+      border-color: rgba(255, 209, 102, .7);
+      background: linear-gradient(180deg, #2b2414 0%, #1d180d 55%, #120f08 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .08),
+        inset 0 -1px 3px rgba(0, 0, 0, .5),
+        0 0 0 3px rgba(255, 209, 102, .1),
+        0 0 24px -4px rgba(255, 193, 72, .35);
+      color: #fff0cf;
+    }
+  
+    .paddle-dash.is-pressing .key-knob,
+    .paddle-dash.is-sending .key-knob {
+      background: radial-gradient(circle at 35% 28%, #fff8df 0%, #ffd35f 45%, #c7871e 100%);
+      border-color: rgba(255, 240, 204, .88);
+      box-shadow: 0 0 14px rgba(255, 193, 72, .72), inset 0 1px 1px rgba(255, 255, 255, .55);
+    }
+  
+    .paddle.is-pressing kbd,
+    .paddle.is-sending kbd { color: #b8c5bd; border-color: rgba(255, 255, 255, .2); }
+  
+    .key-guide { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+  
+    .key-modes {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px 10px;
+    }
+  
+    .key-mode-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      padding: 2px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, .075);
+      background: rgba(0, 0, 0, .26);
+    }
+  
+    .key-mode-tab {
+      height: 20px;
+      padding: 0 7px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #7f8c85;
+      font-size: 10px;
+      line-height: 1;
+      font-weight: 600;
+      letter-spacing: .04em;
+      cursor: pointer;
+      transition: color .15s ease, background .15s ease, box-shadow .15s ease;
+    }
+  
+    .key-mode-tab:hover { color: #f2f0e9; }
+  
+    .key-mode-tab.is-active {
+      color: #f6f4ed;
+      background: rgba(255, 255, 255, .1);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+    }
+  
+    /* Dot and dash use different shapes directly: a small circle and a long rounded bar. */
+    .key-mode {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: #8e9b94;
+      font-size: 12px;
+      line-height: 1;
+      font-weight: 500;
+      letter-spacing: .025em;
+      white-space: nowrap;
+      transition: color .16s ease, opacity .16s ease;
+    }
+  
+    .km-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: currentColor;
+      flex: 0 0 auto;
+      transition: box-shadow .18s ease, transform .16s ease;
+    }
+  
+    .km-dash {
+      width: 27px;
+      height: 10px;
+      border-radius: 5px;
+      background: currentColor;
+      flex: 0 0 auto;
+      transition: box-shadow .18s ease, transform .16s ease;
+    }
+  
+    .key-mode.mode-dot { color: #a6c592; }
+    .key-mode.mode-dash { color: #cdbc94; }
+  
+    .key-mode.mode-dot.is-active {
+      color: #baff88;
+      text-shadow: 0 0 16px rgba(168, 255, 106, .36);
+    }
+    .key-mode.mode-dot.is-active .km-dot {
+      transform: scale(1.14);
+      box-shadow: 0 0 10px rgba(168, 255, 106, .9);
+    }
+  
+    .key-mode.mode-dash.is-active {
+      color: #ffd574;
+      text-shadow: 0 0 16px rgba(255, 209, 102, .36);
+    }
+    .key-mode.mode-dash.is-active .km-dash {
+      transform: scale(1.06);
+      box-shadow: 0 0 10px rgba(255, 209, 102, .85);
+    }
+  
+    .key-module[data-state="pressing"] .key-mode:not(.is-active) { opacity: .5; }
+  
+    .key-meter {
+      position: relative;
+      height: 4px;
+      margin: 10px 0 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(168, 255, 106, .15) 0%, rgba(168, 255, 106, .15) 38%, rgba(255, 209, 102, .15) 38%, rgba(255, 209, 102, .15) 100%);
+    }
+  
+    .key-meter-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #8be84c, #baff83);
+      box-shadow: 0 0 9px rgba(168, 255, 106, .4);
+      transition: width .16s ease-out, background .16s ease, box-shadow .16s ease;
+    }
+  
+    .key-meter-fill.is-long {
+      background: linear-gradient(90deg, #f6b63b, #ffe08c);
+      box-shadow: 0 0 10px rgba(255, 209, 102, .5);
+    }
+  
+    .key-meter-tick {
+      position: absolute;
+      left: 38%;
+      top: -3px;
+      width: 1.5px;
+      height: 10px;
+      margin-left: -.75px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, .36);
+    }
+  
+    .key-module[data-keymode="paddle"] .key-meter-tick { display: none; }
+  
+    .key-caption { color: #74817a; font-size: 10.5px; line-height: 1.55; letter-spacing: .015em; }
+  
+    .key-transcript {
+      min-width: 0;
+      align-self: stretch;
+      padding-left: 14px;
+      border-left: 1px solid rgba(255, 255, 255, .07);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+  
+    .key-transcript-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 16px;
+    }
+  
+    .key-transcript-actions { display: inline-flex; align-items: center; gap: 2px; }
+  
+    .mini-btn {
+      padding: 2px 5px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #8a978f;
+      font-size: 10.5px;
+      line-height: 1.2;
+      font-weight: 500;
+      letter-spacing: .02em;
+      cursor: pointer;
+      transition: color .15s, background .15s, opacity .15s;
+    }
+  
+    .mini-btn:hover:not(:disabled) { color: #f4f3ec; background: rgba(255, 255, 255, .07); }
+    .mini-btn:disabled { opacity: .32; cursor: default; }
+    .mini-btn[hidden] { display: none; }
+  
+    .key-text-line {
+      margin-top: 7px;
+      height: 25px;
+      line-height: 25px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      color: #f3f2eb;
+      font-size: 17px;
+      font-weight: 500;
+      letter-spacing: .14em;
+    }
+  
+    .key-text-line::-webkit-scrollbar { display: none; }
+  
+    .key-text-line:empty::before {
+      content: attr(data-placeholder);
+      color: #5f6c65;
+      font-size: 12.5px;
+      font-weight: 400;
+      letter-spacing: .04em;
+    }
+  
+    .key-pending { color: #ffd166; opacity: .62; }
+  
+    /* ─────────────────────────  Control panel  ───────────────────────── */
+  
+    .panel {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding-left: 26px;
+      border-left: 1px solid var(--line);
+    }
+  
+    .eyebrow {
+      display: block;
+      margin: 0;
+      color: #7f8c85;
+      font-size: 10.5px;
+      line-height: 1;
+      font-weight: 600;
+      letter-spacing: .19em;
+      text-transform: uppercase;
+    }
+  
+    .panel-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 30px;
+      margin-bottom: 4px;
+    }
+  
+    .view-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, .075);
+      background: rgba(3, 6, 5, .34);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, .32);
+    }
+  
+    .view-tab {
+      height: 27px;
+      padding: 0 15px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: #84928a;
+      font-size: 12px;
+      line-height: 1;
+      font-weight: 600;
+      letter-spacing: .14em;
+      cursor: pointer;
+      transition: color .16s ease, background .16s ease, box-shadow .16s ease;
+    }
+  
+    .view-tab:hover { color: #f1efe8; }
+  
+    .view-tab.is-active {
+      color: #f8f6ef;
+      background: rgba(255, 255, 255, .1);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 2px 8px -4px rgba(0, 0, 0, .7);
+    }
+  
+    .icon-btn {
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, .1);
+      background: rgba(255, 255, 255, .025);
+      color: #a6b2ac;
+      cursor: pointer;
+      transition: color .18s, border-color .18s, background .18s, transform .12s;
+    }
+  
+    .icon-btn:hover {
+      color: #f4f3ec;
+      border-color: rgba(255, 255, 255, .24);
+      background: rgba(255, 255, 255, .055);
+    }
+  
+    .icon-btn:active { transform: scale(.94); }
+  
+    .icon-btn .ico { width: 15px; height: 15px; }
+    .icon-btn .ico-muted { display: none; }
+    .icon-btn.is-muted .ico-sound { display: none; }
+    .icon-btn.is-muted .ico-muted { display: block; }
+    .icon-btn.is-muted { color: #ff8a7a; border-color: rgba(255, 138, 122, .28); background: rgba(255, 138, 122, .07); }
+  
+    .readout {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      min-height: 122px;
+      padding: 2px 0 0;
+    }
+  
+    .letter {
+      flex: 0 0 86px;
+      text-align: center;
+      font-size: 108px;
+      line-height: .86;
+      font-weight: 600;
+      letter-spacing: -.035em;
+      color: #f5f4ed;
+      text-shadow: 0 0 36px rgba(255, 246, 222, .12);
+      transition: color .2s ease, text-shadow .25s ease;
+      user-select: none;
+    }
+  
+    .panel[data-phase="playing"] .letter,
+    .panel[data-phase="manual"] .letter {
+      color: #ffffff;
+      text-shadow: 0 0 40px rgba(255, 246, 222, .24);
+    }
+  
+    .readout.is-shaking { animation: shakeX .4s ease; }
+  
+    @keyframes shakeX {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px); }
+      45% { transform: translateX(4px); }
+      70% { transform: translateX(-2px); }
+    }
+  
+    .panel[data-phase="idle"] .letter { color: #eeede6; }
+    .panel[data-phase="empty"] .letter { color: #39433e; text-shadow: none; }
+  
+    .symbols {
+      flex: 1;
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 9px;
+      min-height: 44px;
+      padding-top: 7px;
+    }
+  
+    .sym {
+      display: block;
+      flex: 0 0 auto;
+      background: currentColor;
+      color: #eceae3;
+      transition: color .13s ease, box-shadow .2s ease, transform .22s cubic-bezier(.2, .9, .25, 1), opacity .2s ease;
+    }
+  
+    .sym.dot { width: 14px; height: 14px; border-radius: 50%; color: #b1ff73; box-shadow: 0 0 14px rgba(168, 255, 106, .32); }
+    .sym.dash { width: 34px; height: 14px; border-radius: 7px; color: #ffd166; box-shadow: 0 0 14px rgba(255, 209, 102, .28); }
+  
+    .symbols.is-playing .sym {
+      color: rgba(236, 234, 227, .13);
+      box-shadow: none;
+      transform: none;
+    }
+  
+    .symbols.is-playing .sym.done.dot { color: rgba(177, 255, 115, .78); box-shadow: 0 0 9px rgba(168, 255, 106, .25); }
+    .symbols.is-playing .sym.done.dash { color: rgba(255, 209, 102, .82); box-shadow: 0 0 9px rgba(255, 209, 102, .22); }
+  
+    .symbols.is-playing .sym.on { transform: scale(1.14); }
+    .symbols.is-playing .sym.on.dot { color: #d2ffae; box-shadow: 0 0 22px rgba(168, 255, 106, .72); }
+    .symbols.is-playing .sym.on.dash { color: #ffe5a0; box-shadow: 0 0 22px rgba(255, 209, 102, .7); }
+  
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 18px;
+      margin-bottom: 15px;
+      color: #8b9992;
+      font-size: 12px;
+      letter-spacing: .015em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #5d6a64;
+      flex: 0 0 auto;
+      transition: background .2s, box-shadow .2s;
+    }
+  
+    .status[data-tone="playing"] { color: #e2ebe5; }
+    .status[data-tone="playing"] .status-dot {
+      background: var(--green);
+      box-shadow: 0 0 10px rgba(168, 255, 106, .85);
+      animation: ledPulse 1.15s ease-in-out infinite;
+    }
+  
+    .status[data-tone="done"] .status-dot {
+      background: var(--amber);
+      box-shadow: 0 0 8px rgba(255, 209, 102, .55);
+    }
+  
+    .status[data-tone="error"] { color: #ffc4ba; }
+    .status[data-tone="error"] .status-dot {
+      background: var(--red);
+      box-shadow: 0 0 8px rgba(255, 138, 122, .55);
+    }
+  
+    @keyframes ledPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: .45; }
+    }
+  
+    .rule {
+      height: 1px;
+      margin: 0 0 15px;
+      background: linear-gradient(90deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, .07) 65%, transparent);
+    }
+  
+    .field-block {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-bottom: 14px;
+    }
+  
+    .field-block > .eyebrow { padding-left: 1px; }
+  
+    .input-wrap { position: relative; }
+  
+    .input-wrap input {
+      display: block;
+      width: 100%;
+      height: 46px;
+      padding: 0 40px 0 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, .105);
+      background: rgba(4, 7, 6, .52);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45);
+      color: #f2f1ea;
+      font-size: 15.5px;
+      line-height: 1;
+      font-weight: 500;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s, background .2s;
+    }
+  
+    .input-wrap input::placeholder {
+      color: #5f6c65;
+      font-weight: 400;
+      letter-spacing: .02em;
+      text-transform: none;
+    }
+  
+    .input-wrap input:hover { border-color: rgba(255, 255, 255, .17); }
+  
+    .input-wrap input:focus {
+      border-color: rgba(255, 209, 102, .58);
+      background: rgba(4, 7, 6, .68);
+      box-shadow: 0 0 0 3px rgba(255, 209, 102, .1), inset 0 1px 2px rgba(0, 0, 0, .45);
+    }
+  
+    .clear-btn {
+      position: absolute;
+      top: 50%;
+      right: 7px;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      transform: translateY(-50%);
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: #7d8a83;
+      cursor: pointer;
+      transition: color .16s, background .16s;
+    }
+  
+    .clear-btn:hover { color: #f2f1ea; background: rgba(255, 255, 255, .08); }
+    .clear-btn[hidden] { display: none; }
+    .clear-btn .ico { width: 12px; height: 12px; }
+  
+    .presets {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-left: 1px;
+    }
+  
+    .presets-label {
+      margin-right: 2px;
+      color: #6f7c75;
+      font-size: 11px;
+      letter-spacing: .06em;
+    }
+  
+    .chip {
+      height: 25px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, .095);
+      background: rgba(255, 255, 255, .02);
+      color: #a0ada6;
+      font-size: 10.5px;
+      line-height: 1;
+      font-weight: 500;
+      letter-spacing: .08em;
+      cursor: pointer;
+      transition: color .16s, border-color .16s, background .16s, transform .12s;
+    }
+  
+    .chip:hover {
+      color: #f3f2eb;
+      border-color: rgba(255, 255, 255, .24);
+      background: rgba(255, 255, 255, .055);
+    }
+  
+    .chip:active { transform: scale(.97); }
+  
+    .chip.is-active {
+      color: var(--amber);
+      border-color: rgba(255, 209, 102, .4);
+      background: rgba(255, 209, 102, .08);
+    }
+  
+    /* ─────────────────────────  Practice view  ───────────────────────── */
+  
+    .panel-view[hidden] { display: none; }
+  
+    .practice-card {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-bottom: 14px;
+    }
+  
+    .practice-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 24px;
+    }
+  
+    .practice-actions { display: inline-flex; align-items: center; gap: 4px; }
+  
+    .practice-actions .mini-btn {
+      min-height: 25px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      font-size: 11px;
+      color: #97a49d;
+      background: rgba(255, 255, 255, .035);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .055);
+    }
+  
+    .mini-btn.is-primary {
+      color: #0c120e;
+      background: linear-gradient(180deg, #fcfbf5 0%, #e6e4d8 100%);
+      box-shadow: 0 6px 14px -8px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .9);
+    }
+  
+    .mini-btn.is-primary:hover:not(:disabled) {
+      color: #0c120e;
+      background: #fffdf7;
+    }
+  
+    .practice-target {
+      display: flex;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      align-items: center;
+      gap: 6px 3px;
+      min-height: 82px;
+      padding: 12px 12px 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, .095);
+      background: rgba(4, 7, 6, .48);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, .38);
+      transition: border-color .2s ease, box-shadow .2s ease;
+    }
+  
+    .panel[data-view="practice"] .practice-target {
+      border-color: rgba(255, 209, 102, .14);
+    }
+  
+    .target-word {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      flex: 0 0 auto;
+      flex-wrap: nowrap;
+    }
+  
+    .target-char {
+      position: relative;
+      flex: 0 0 auto;
+      min-width: 19px;
+      height: 28px;
+      padding: 0 2px;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 7px;
+      color: #718078;
+      font-family: var(--font-mono);
+      font-size: 19px;
+      line-height: 1;
+      font-weight: 600;
+      transition: color .16s ease, background .16s ease, box-shadow .16s ease, transform .16s ease;
+    }
+  
+    .target-space { flex: 0 0 8px; width: 8px; height: 28px; }
+  
+    .target-char.is-current {
+      color: #fffdf8;
+      background: rgba(255, 209, 102, .12);
+      box-shadow: inset 0 0 0 1px rgba(255, 209, 102, .42), 0 0 20px -10px rgba(255, 209, 102, .7);
+      transform: translateY(-1px);
+    }
+  
+    .target-char.is-correct { color: #b9f58f; }
+  
+    .target-char.is-wrong {
+      color: #ff9b8d;
+      background: rgba(255, 138, 122, .1);
+      box-shadow: inset 0 0 0 1px rgba(255, 138, 122, .3);
+      text-decoration: line-through;
+      text-decoration-thickness: 1.5px;
+      text-decoration-color: rgba(255, 138, 122, .65);
+    }
+  
+    .practice-meta {
+      min-height: 16px;
+      color: #8b9992;
+      font-size: 11px;
+      line-height: 1.45;
+      letter-spacing: .02em;
+      font-variant-numeric: tabular-nums;
+    }
+  
+    .actions {
+      display: flex;
+      gap: 9px;
+      margin-bottom: 16px;
+    }
+  
+    .play-btn {
+      flex: 1;
+      min-width: 0;
+      height: 48px;
+      padding: 0 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      background: linear-gradient(180deg, #fcfbf5 0%, #e8e6da 100%);
+      color: #0c120e;
+      font-size: 14px;
+      line-height: 1;
+      font-weight: 600;
+      letter-spacing: .04em;
+      cursor: pointer;
+      box-shadow:
+        0 10px 24px -12px rgba(0, 0, 0, .85),
+        inset 0 1px 0 rgba(255, 255, 255, .9);
+      transition: transform .12s ease, box-shadow .2s ease, filter .2s ease, background .2s ease, color .2s ease, border-color .2s ease, opacity .2s ease;
+    }
+  
+    .play-btn:hover:not(:disabled) {
+      filter: brightness(1.035);
+      box-shadow:
+        0 14px 28px -12px rgba(0, 0, 0, .95),
+        0 0 0 1px rgba(255, 255, 255, .2),
+        inset 0 1px 0 rgba(255, 255, 255, .9);
+    }
+  
+    .play-btn:active:not(:disabled) { transform: translateY(1px) scale(.995); }
+  
+    .play-btn:disabled {
+      opacity: .34;
+      cursor: not-allowed;
+      filter: none;
+      box-shadow: none;
+    }
+  
+    .play-btn .ico { width: 15px; height: 15px; flex: 0 0 auto; }
+    .play-btn .ico-stop { display: none; }
+  
+    .play-btn.is-playing {
+      background: rgba(255, 209, 102, .1);
+      border-color: rgba(255, 209, 102, .4);
+      color: #ffd978;
+      box-shadow: none;
+    }
+  
+    .play-btn.is-playing:hover { background: rgba(255, 209, 102, .14); filter: none; box-shadow: none; }
+    .play-btn.is-playing .ico-play { display: none; }
+    .play-btn.is-playing .ico-stop { display: block; }
+  
+    .loop-btn {
+      height: 48px;
+      padding: 0 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, .1);
+      background: rgba(255, 255, 255, .025);
+      color: #9eaba4;
+      font-size: 12px;
+      line-height: 1;
+      font-weight: 500;
+      letter-spacing: .05em;
+      cursor: pointer;
+      transition: color .18s, border-color .18s, background .18s, transform .12s;
+    }
+  
+    .loop-btn:hover {
+      color: #f3f2eb;
+      border-color: rgba(255, 255, 255, .23);
+      background: rgba(255, 255, 255, .05);
+    }
+  
+    .loop-btn:active { transform: scale(.98); }
+    .loop-btn .ico { width: 15px; height: 15px; flex: 0 0 auto; }
+  
+    .loop-btn[aria-pressed="true"] {
+      color: var(--green);
+      border-color: rgba(168, 255, 106, .36);
+      background: rgba(168, 255, 106, .075);
+    }
+  
+    .speed-block { margin-bottom: 12px; }
+  
+    .speed-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 9px;
+    }
+  
+    .wpm {
+      color: #efeee7;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1;
+      font-weight: 500;
+      letter-spacing: .01em;
+    }
+  
+    .range {
+      -webkit-appearance: none;
+      appearance: none;
+      display: block;
+      width: 100%;
+      height: 20px;
+      margin: 0;
+      background: transparent;
+      cursor: pointer;
+      --fill: 22.2%;
+    }
+  
+    .range::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #efeee7 0%, #efeee7 var(--fill), rgba(255, 255, 255, .13) var(--fill), rgba(255, 255, 255, .13) 100%);
+    }
+  
+    .range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      margin-top: -6px;
+      border-radius: 50%;
+      background: #f8f6ef;
+      border: 2px solid #0e1310;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, .36), 0 4px 10px rgba(0, 0, 0, .65);
+      transition: transform .15s ease, box-shadow .2s ease;
+    }
+  
+    .range:hover::-webkit-slider-thumb { transform: scale(1.1); }
+  
+    .range:focus-visible { outline: none; }
+    .range:focus-visible::-webkit-slider-thumb {
+      box-shadow: 0 0 0 4px rgba(255, 209, 102, .26), 0 4px 10px rgba(0, 0, 0, .65);
+    }
+  
+    .range::-moz-range-track {
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .13);
+    }
+  
+    .range::-moz-range-progress {
+      height: 4px;
+      border-radius: 999px;
+      background: #efeee7;
+    }
+  
+    .range::-moz-range-thumb {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #f8f6ef;
+      border: 2px solid #0e1310;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, .36), 0 4px 10px rgba(0, 0, 0, .65);
+    }
+  
+    .range:focus-visible::-moz-range-thumb {
+      box-shadow: 0 0 0 4px rgba(255, 209, 102, .26), 0 4px 10px rgba(0, 0, 0, .65);
+    }
+  
+    .scale {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 3px;
+      color: #60706a;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 1;
+    }
+  
+    .tip {
+      margin: 0;
+      color: #6f7c75;
+      font-size: 11.5px;
+      line-height: 1.68;
+      letter-spacing: .015em;
+    }
+
+    .tip-advice {
+      color: #7c8d84;
+      transition: color .18s ease;
+    }
+
+    .tip-advice.is-fast { color: #d8c28b; }
+
+    .view-hint {
+      margin: 0;
+      color: #74827b;
+      font-size: 11px;
+      line-height: 1.55;
+      letter-spacing: .015em;
+    }
+
+    .field-block .view-hint { margin-top: -1px; }
+
+    html[lang="en"] .eyebrow { letter-spacing: .13em; }
+    html[lang="en"] .view-tab { letter-spacing: .04em; padding: 0 12px; }
+    html[lang="en"] .key-name { font-size: 12px; letter-spacing: .02em; }
+    html[lang="en"] .key-mode-tab { letter-spacing: .01em; }
+    html[lang="en"] .key-mode { letter-spacing: 0; font-size: 11px; }
+    html[lang="en"] .paddle-name { font-size: 12px; letter-spacing: 0; }
+    html[lang="en"] .paddle { padding: 0 5px 0 6px; gap: 4px; }
+    html[lang="en"] .paddle .key-knob { width: 17px; height: 17px; }
+    html[lang="en"] .status { font-size: 11.5px; letter-spacing: 0; }
+    html[lang="en"] .practice-meta { letter-spacing: 0; }
+    html[lang="en"] .key-caption { font-size: 10px; letter-spacing: 0; }
+    html[lang="en"] .tip { font-size: 11px; letter-spacing: 0; }
+    html[lang="en"] .view-hint { letter-spacing: 0; }
+  
+    /* ─────────────────────────  Focus  ───────────────────────── */
+  
+    button:focus-visible {
+      outline: 2px solid rgba(255, 209, 102, .75);
+      outline-offset: 2px;
+    }
+  
+    /* ─────────────────────────  Responsive  ───────────────────────── */
+  
+    @media (max-width: 1120px) {
+      :root { --panel-w: 292px; }
+      .workspace { column-gap: 22px; }
+      .panel { padding-left: 22px; }
+      .letter { font-size: 100px; flex-basis: 80px; }
+      .readout { gap: 13px; }
+  
+      .key-module { grid-template-columns: 160px minmax(0, 1fr) 152px; gap: 12px; padding: 12px; }
+      .morse-key { padding: 0 9px 0 10px; gap: 7px; }
+      .paddle { padding: 0 6px 0 7px; gap: 4px; }
+      .paddle .key-knob { width: 17px; height: 17px; }
+      .paddle-name { font-size: 12px; }
+      .key-name { font-size: 13px; letter-spacing: .04em; }
+      .key-modes { gap: 4px 8px; }
+      .key-mode-tab { padding: 0 6px; font-size: 9.5px; }
+      .key-mode { font-size: 11px; gap: 5px; }
+      .km-dash { width: 22px; }
+      .key-transcript { padding-left: 12px; }
+    }
+  
+    @media (max-width: 980px) {
+      .workspace {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 20px;
+        margin-top: 4px;
+      }
+  
+      .tree-pane { gap: 12px; }
+  
+      .key-module { grid-template-columns: 168px minmax(0, 1fr) 164px; gap: 14px; padding: 12px 14px; }
+      .morse-key { padding: 0 11px 0 12px; gap: 8px; }
+      .paddle { padding: 0 7px 0 8px; gap: 5px; }
+      .paddle .key-knob { width: 19px; height: 19px; }
+      .paddle-name { font-size: 13px; }
+      .key-name { font-size: 13.5px; letter-spacing: .06em; }
+      .key-modes { gap: 5px 10px; }
+      .key-mode-tab { padding: 0 7px; font-size: 10px; }
+      .key-mode { font-size: 12px; gap: 7px; }
+      .km-dash { width: 25px; }
+      .key-transcript { padding-left: 14px; }
+  
+      .panel {
+        width: 100%;
+        max-width: 600px;
+        margin: 0 auto;
+        padding: 24px 0 4px;
+        border-left: 0;
+        border-top: 1px solid var(--line);
+      }
+  
+      .letter { flex-basis: 90px; font-size: 108px; }
+      .readout { gap: 16px; }
+    }
+  
+    @media (max-width: 640px) {
+      .stage { padding: 12px 10px 16px; justify-content: flex-start; }
+  
+      .device { border-radius: 27px; padding: 1px; }
+      .deck { border-radius: 26px; padding: 15px 14px 18px; }
+  
+      .topbar { min-height: 38px; padding: 0 4px; }
+      .brand { gap: 8px; }
+      .brand-mark { height: 25px; padding: 0 6px; }
+      .brand-dot { width: 7px; height: 7px; }
+      .brand-dash { width: 18px; height: 7px; border-radius: 3.5px; }
+      .brand-title { font-size: 15px; letter-spacing: .08em; }
+      .brand-sub { font-size: 8.5px; letter-spacing: .07em; }
+      html[lang="en"] .brand-title { letter-spacing: .01em; }
+      .lang-btn { height: 24px; padding: 0 9px; font-size: 10px; }
+  
+      .workspace { row-gap: 16px; margin-top: 6px; }
+  
+      .tree-pane { gap: 10px; }
+
+      .tree-legend { gap: 2px 10px; padding: 0 2px; font-size: 10px; }
+      .legend-note { display: none; }
+      .legend-dash { width: 18px; }
+  
+      .tree-wrap {
+        overflow-x: auto;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding: 2px 0;
+        -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+        mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+      }
+  
+      .tree-wrap::-webkit-scrollbar { display: none; }
+      .tree { min-width: 540px; }
+  
+      .key-module {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+        padding: 12px;
+        border-radius: 16px;
+      }
+  
+      .morse-key { height: 54px; padding: 0 14px; gap: 10px; }
+      .morse-key kbd { display: inline-block; padding: 3px 7px; font-size: 9px; }
+      .paddle { height: 54px; padding: 0 11px 0 12px; gap: 8px; }
+      .paddle .key-knob { width: 20px; height: 20px; }
+      .paddle-name { font-size: 14px; }
+      .paddle kbd { padding: 3px 6px; font-size: 9px; }
+      .key-name { font-size: 14px; }
+      .key-modes { gap: 5px 12px; }
+      .key-mode-tab { height: 22px; padding: 0 9px; font-size: 10px; }
+      .key-mode { font-size: 12px; gap: 8px; }
+      .km-dot { width: 10px; height: 10px; }
+      .km-dash { width: 26px; height: 10px; border-radius: 5px; }
+      .key-meter { margin: 9px 0 7px; }
+  
+      .practice-target { min-height: 78px; padding: 11px 11px 10px; }
+      .target-char { min-width: 18px; height: 27px; font-size: 18px; }
+      .target-space { width: 7px; height: 27px; }
+  
+      .key-transcript {
+        padding-left: 0;
+        padding-top: 9px;
+        border-left: 0;
+        border-top: 1px solid rgba(255, 255, 255, .07);
+      }
+  
+      .tree-foot { gap: 0; padding: 0 4px; font-size: 11px; }
+      .swipe-hint { display: inline; }
+  
+      .panel { padding-top: 20px; max-width: none; }
+  
+      .readout { min-height: 104px; gap: 14px; }
+      .letter { flex-basis: 76px; font-size: 92px; }
+      .symbols { gap: 8px; padding-top: 6px; }
+      .sym.dot { width: 13px; height: 13px; }
+      .sym.dash { width: 31px; height: 13px; border-radius: 6.5px; }
+  
+      .status { margin-bottom: 14px; }
+      .rule { margin-bottom: 14px; }
+  
+      .input-wrap input { height: 46px; font-size: 16px; }
+  
+      .presets { gap: 6px; }
+      .chip { height: 27px; padding: 0 11px; }
+  
+      .play-btn { height: 50px; }
+      .loop-btn { height: 50px; }
+    }
+  
+    @media (max-width: 360px) {
+      .brand-sub { display: none; }
+      .letter { flex-basis: 68px; font-size: 84px; }
+      .symbols { gap: 7px; }
+      .sym.dot { width: 12px; height: 12px; }
+      .sym.dash { width: 27px; height: 12px; border-radius: 6px; }
+    }
+  
+    @media (prefers-reduced-motion: reduce) {
+      .device { animation: none; }
+      .node.ping { animation: none; }
+      .status[data-tone="playing"] .status-dot { animation: none; }
+      * { scroll-behavior: auto !important; }
+    }
+</style>
+</head>
+<body>
+<main class="stage">
+  <section class="device" data-i18n-aria="app.label">
+    <div class="deck">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"><span class="brand-dot"></span><span class="brand-dash"></span></span>
+          <span class="brand-copy">
+            <span class="brand-title" data-i18n="brand.title">摩斯电码</span>
+            <span class="brand-sub" data-i18n="brand.sub">MORSE CODE · 入门与练习</span>
+          </span>
+        </div>
+        <div class="lang-switch" role="group" data-i18n-aria="lang.group">
+          <button type="button" class="lang-btn is-active" data-lang="zh" aria-pressed="true" title="切换到中文">中文</button>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false" title="Switch to English">EN</button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <div class="tree-pane">
+          <div class="tree-legend">
+            <span class="legend-item"><i class="legend-dot" aria-hidden="true"></i><span data-i18n="legend.dot">点 · 1 拍</span></span>
+            <span class="legend-item"><i class="legend-dash" aria-hidden="true"></i><span data-i18n="legend.dash">划 · 3 拍</span></span>
+            <span class="legend-note" data-i18n="legend.note">从顶部信标沿连线走，形状就是这一笔的符号</span>
+          </div>
+          <div class="tree-wrap" id="treeWrap">
+            <svg id="morseTree" class="tree" viewBox="124 38 640 486" role="group" data-i18n-aria="tree.canvas" aria-label="摩斯电码字母树：小圆代表点，长条代表划；点击任意字母可单独试听。"></svg>
+          </div>
+
+          <div class="key-module" id="keyModule" data-state="idle" data-long="false" data-last="" data-keymode="single">
+            <button class="morse-key" id="morseKey" type="button" data-i18n-aria="key.morseAria" aria-label="发报键：短按发点，长按发划。也可以按住空格键。" aria-describedby="keyCaption">
+              <span class="key-knob" aria-hidden="true"></span>
+              <span class="key-name" data-i18n="key.name">发报键</span>
+              <kbd aria-hidden="true">SPACE</kbd>
+            </button>
+            <div class="paddle-keys" id="paddleKeys" data-i18n-aria="key.paddleGroup" aria-label="双桨自动键">
+              <button class="paddle paddle-dot" id="dotKey" type="button" data-i18n-aria="key.dotAria" aria-label="点键：发点，也可按住键盘 F">
+                <span class="key-knob" aria-hidden="true"></span>
+                <span class="paddle-name" data-i18n="key.dotName">点</span>
+                <kbd aria-hidden="true">F</kbd>
+              </button>
+              <button class="paddle paddle-dash" id="dashKey" type="button" data-i18n-aria="key.dashAria" aria-label="划键：发划，也可按住键盘 J">
+                <span class="key-knob" aria-hidden="true"></span>
+                <span class="paddle-name" data-i18n="key.dashName">划</span>
+                <kbd aria-hidden="true">J</kbd>
+              </button>
+            </div>
+            <div class="key-guide">
+              <div class="key-modes">
+                <div class="key-mode-switch" role="group" data-i18n-aria="key.modeGroup" aria-label="发报模式">
+                  <button type="button" class="key-mode-tab is-active" data-keymode="single" aria-pressed="true" data-i18n="key.modeSingle" data-i18n-title="key.modeSingleTitle" title="单键手键：短按发点，长按发划">单键</button>
+                  <button type="button" class="key-mode-tab" data-keymode="paddle" aria-pressed="false" data-i18n="key.modeDual" data-i18n-title="key.modeDualTitle" title="双键自动键：点、划分开按，按住连发，双键同按交替">双键</button>
+                </div>
+                <span class="key-mode mode-dot" id="keyModeDot"><i class="km-dot" aria-hidden="true"></i><span id="keyModeDotText">短按 · 点</span></span>
+                <span class="key-mode mode-dash" id="keyModeDash"><i class="km-dash" aria-hidden="true"></i><span id="keyModeDashText">长按 · 划</span></span>
+              </div>
+              <div class="key-meter" aria-hidden="true"><span class="key-meter-fill" id="keyMeterFill"></span><span class="key-meter-tick"></span></div>
+              <div class="key-caption" id="keyCaption">松开后停 300 ms 自动成字</div>
+            </div>
+            <div class="key-transcript">
+              <div class="key-transcript-head">
+                <span class="eyebrow" data-i18n="key.transcriptLabel">已键入</span>
+                <span class="key-transcript-actions">
+                  <button type="button" class="mini-btn" id="keySpaceBtn" data-i18n="key.space" data-i18n-aria="key.spaceAria" aria-label="手动输入一个空格">空格</button>
+                  <button type="button" class="mini-btn" id="keyClearBtn" data-i18n-aria="key.clearAria" aria-label="清空手动输入">清空</button>
+                </span>
+              </div>
+              <div class="key-text-line" id="keyedText" data-placeholder="等待键入…"></div>
+            </div>
+          </div>
+
+          <div class="tree-foot">
+            <span class="tree-hint"><span class="hint-mark" aria-hidden="true"></span><span data-i18n="tree.foot">点击树上字母，单独试听</span></span>
+            <span class="swipe-hint" data-i18n="tree.swipe">左右滑动查看完整树</span>
+          </div>
+        </div>
+
+        <aside class="panel" id="panel" data-phase="idle" data-view="transmit" data-i18n-aria="panel.label" aria-label="控制台">
+          <div class="panel-top">
+            <div class="view-switch" role="tablist" data-i18n-aria="view.group" aria-label="功能切换">
+              <button type="button" class="view-tab is-active" id="tabTransmit" data-view="transmit" role="tab" aria-selected="true" aria-controls="transmitView" data-i18n="view.transmit">发报</button>
+              <button type="button" class="view-tab" id="tabPractice" data-view="practice" role="tab" aria-selected="false" aria-controls="practiceView" tabindex="-1" data-i18n="view.practice">练习</button>
+            </div>
+            <button class="icon-btn" id="muteBtn" type="button" aria-label="静音" aria-pressed="false" title="静音">
+              <svg class="ico ico-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 9.2v5.6h3.7L13 18.6V5.4L7.7 9.2H4z"/>
+                <path d="M16.4 8.7a4.7 4.7 0 0 1 0 6.6"/>
+                <path d="M19.2 6a8.6 8.6 0 0 1 0 12"/>
+              </svg>
+              <svg class="ico ico-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 9.2v5.6h3.7L13 18.6V5.4L7.7 9.2H4z"/>
+                <path d="M16.5 9.5l4.6 5M21.1 9.5l-4.6 5"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="readout">
+            <div class="letter" id="letter" aria-hidden="true"></div>
+            <div class="symbols" id="symbols" aria-hidden="true"></div>
+          </div>
+
+          <div class="status" id="status" data-tone="idle" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="statusText">准备就绪</span>
+          </div>
+
+          <div class="rule" aria-hidden="true"></div>
+
+          <div class="panel-view" id="transmitView" role="tabpanel" aria-labelledby="tabTransmit">
+            <div class="field-block">
+              <label class="eyebrow" for="messageInput" data-i18n="field.message">电文</label>
+              <div class="input-wrap">
+                <input id="messageInput" type="text" value="MORSE CODE" maxlength="48" data-i18n-placeholder="field.placeholder" placeholder="输入英文，如 SOS" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" data-i18n-aria="field.aria" aria-label="要发送的电文，仅支持 A 到 Z 与空格">
+                <button class="clear-btn" id="clearBtn" type="button" data-i18n-aria="field.clearAria" aria-label="清空电文" data-i18n-title="field.clearTitle" title="清空" hidden>
+                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"/>
+                  </svg>
+                </button>
+              </div>
+              <div class="presets" data-i18n-aria="preset.group" aria-label="预设电文">
+                <span class="presets-label" data-i18n="preset.try">试试</span>
+                <button type="button" class="chip" data-preset="SOS">SOS</button>
+                <button type="button" class="chip" data-preset="HELLO">HELLO</button>
+                <button type="button" class="chip is-active" data-preset="MORSE CODE">MORSE CODE</button>
+              </div>
+              <p class="view-hint" data-i18n="hint.transmit">点「播放」听标准节奏，也可以用下方发报键自己打。</p>
+            </div>
+
+            <div class="actions">
+              <button class="play-btn" id="playBtn" type="button" aria-label="播放电文">
+                <svg class="ico ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.3v13.4a.6.6 0 0 0 .92.5l10.4-6.7a.6.6 0 0 0 0-1L8.92 4.8A.6.6 0 0 0 8 5.3z" fill="currentColor"/></svg>
+                <svg class="ico ico-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2" fill="currentColor"/></svg>
+                <span id="playLabel" data-i18n="play.label">播放电文</span>
+              </button>
+              <button class="loop-btn" id="loopBtn" type="button" aria-pressed="false" aria-label="循环播放" title="循环播放">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17 2.5l3.2 3.2L17 8.9"/>
+                  <path d="M4 11.2V9.7a4 4 0 0 1 4-4h12.2"/>
+                  <path d="M7 21.5l-3.2-3.2L7 15.1"/>
+                  <path d="M20 12.8v1.5a4 4 0 0 1-4 4H3.8"/>
+                </svg>
+                <span data-i18n="loop.label">循环</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-view" id="practiceView" role="tabpanel" aria-labelledby="tabPractice" hidden>
+            <div class="practice-card">
+              <div class="practice-head">
+                <span class="eyebrow" data-i18n="practice.label">练习</span>
+                <span class="practice-actions">
+                  <button type="button" class="mini-btn" id="practiceResetBtn" data-i18n="practice.reset" data-i18n-aria="practice.resetAria" aria-label="重来本题">重来</button>
+                  <button type="button" class="mini-btn" id="practiceNextBtn" aria-label="换一题">换一题</button>
+                </span>
+              </div>
+              <div class="practice-target" id="practiceTarget" role="group" aria-label="练习文本"></div>
+              <div class="practice-meta" id="practiceMeta"></div>
+              <p class="view-hint" data-i18n="hint.practice">照着上面的字母逐字打；打错会标红并给出正确点划。</p>
+            </div>
+          </div>
+
+          <div class="speed-block">
+            <div class="speed-head">
+              <label class="eyebrow" for="speedInput" data-i18n="speed.label">速度</label>
+              <span class="wpm" id="wpmLabel">12 WPM</span>
+            </div>
+            <input id="speedInput" class="range" type="range" min="8" max="40" step="1" value="12" data-i18n-aria="speed.aria" aria-label="摩斯电码速度，每分钟词数">
+            <div class="scale" aria-hidden="true"><span>8</span><span>40</span></div>
+          </div>
+
+          <p class="tip">
+            <span data-i18n="tip.pattern">点 = 1 拍，划 = 3 拍；字母间停 3 拍，词间停 7 拍。</span><br>
+            <span id="timingDetail"></span><br>
+            <span class="tip-advice" id="speedAdvice"></span>
+          </p>
+        </aside>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ══════════════════════════════════════════════════════════════
+     Data
+     ══════════════════════════════════════════════════════════════ */
+
+  const MORSE = {
+    A: '.-',   B: '-...', C: '-.-.', D: '-..',  E: '.',    F: '..-.', G: '--.',
+    H: '....', I: '..',   J: '.---', K: '-.-',  L: '.-..', M: '--',   N: '-.',
+    O: '---',  P: '.--.', Q: '--.-', R: '.-.',  S: '...',  T: '-',    U: '..-',
+    V: '...-', W: '.--',  X: '-..-', Y: '-.--', Z: '--..'
+  };
+
+  const CODE_TO_CHAR = {};
+  for (const [ch, code] of Object.entries(MORSE)) CODE_TO_CHAR[code] = ch;
+  const CODE_LIST = Object.values(MORSE);
+
+  const isValidPrefix = (seq) => seq === '' || CODE_LIST.some((code) => code.startsWith(seq));
+  const hasChildren = (seq) => CODE_LIST.some((code) => code.length > seq.length && code.startsWith(seq));
+
+  const MAX_LEN = 48;
+  const KEY_MODE = Object.freeze({ SINGLE: 'single', PADDLE: 'paddle' });
+  const VIEW = Object.freeze({ TRANSMIT: 'transmit', PRACTICE: 'practice' });
+
+  // Short prompts first, then phrases. Every prompt uses only A–Z and spaces.
+  const PRACTICE_BANK = [
+    'HELLO', 'SOS', 'MORSE', 'CODE', 'PARIS', 'CQ', 'TEST',
+    'HELLO WORLD', 'MORSE CODE', 'KEEP GOING', 'WELL DONE',
+    'HOW ARE YOU', 'SEE YOU SOON', 'NICE TO MEET YOU', 'THE QUICK BROWN FOX'
+  ];
+
+  const I18N = {
+    zh: {
+      'doc.title': '摩斯电码 · Morse Code 互动练习',
+      'doc.desc': '面向初学者的摩斯电码互动页面：字母树、标准节奏播放、单键与双键自动键发报，以及看电文打点划的练习模式，支持 8–40 WPM。',
+      'app.label': '摩斯电码互动练习',
+      'brand.title': '摩斯电码',
+      'brand.sub': 'MORSE CODE · 入门与练习',
+      'lang.group': '切换语言',
+      'lang.zhTitle': '切换到中文',
+      'lang.enTitle': '切换到英文',
+      'legend.dot': '点 · 1 拍',
+      'legend.dash': '划 · 3 拍',
+      'legend.note': '从顶部信标沿连线走，形状就是这一笔的符号',
+      'tree.canvas': '摩斯电码字母树：小圆代表点，长条代表划；点击任意字母可单独试听。',
+      'tree.nodeAria': '字母 {ch}，摩斯码 {words}，点击试听',
+      'tree.nodeTitle': '{ch} · {glyphs}（点击试听）',
+      'tree.foot': '点击树上字母，单独试听',
+      'tree.swipe': '左右滑动查看完整树',
+      'sym.dot': '点',
+      'sym.dash': '划',
+      'key.morseAria': '发报键：短按发点，长按发划。也可以按住空格键。',
+      'key.name': '发报键',
+      'key.paddleGroup': '双桨自动键',
+      'key.dotAria': '点键：发点，也可按住键盘 F',
+      'key.dashAria': '划键：发划，也可按住键盘 J',
+      'key.dotName': '点',
+      'key.dashName': '划',
+      'key.modeGroup': '发报模式',
+      'key.modeSingle': '单键',
+      'key.modeDual': '双键',
+      'key.modeSingleTitle': '单键手键：短按发点，长按发划',
+      'key.modeDualTitle': '双键自动键：点、划分开按，按住连发，双键同按交替',
+      'key.modeSingleDot': '短按 · 点',
+      'key.modeSingleDash': '长按 · 划',
+      'key.modeDualDot': '点键 · F',
+      'key.modeDualDash': '划键 · J',
+      'key.transcriptLabel': '已键入',
+      'key.space': '空格',
+      'key.spaceAria': '手动输入一个空格',
+      'key.clear': '清空',
+      'key.clearAria': '清空手动输入',
+      'key.restart': '重来',
+      'key.restartAria': '重来本题',
+      'key.waiting': '等待键入…',
+      'caption.paddleCommit': '停 {ms} 自动成字 · 按住连发 / 同按交替',
+      'caption.paddleCheck': '停 {ms} 自动判定 · 按住连发 / 同按交替',
+      'caption.singleCheck': '停 {ms} 自动判定 · 空格自动跳过{fast}',
+      'caption.singleCommit': '停 {ms} 自动成字 · {word} 自动空格{fast}',
+      'caption.fast': ' · 高速建议双键',
+      'caption.title.paddle': '双键自动键：按住点键或划键会连续发报；两键同时按住会交替发点、划；F / J 对应点 / 划。',
+      'caption.title.singleCheck': '单键手键：按住超过 {hold} ms 判为划；松开后停 {gap} 自动判定字母；空格自动跳过。',
+      'caption.title.singleCommit': '单键手键：按住超过 {hold} ms 判为划；松开后停 {gap} 自动成字，再停 {word} 自动空格。',
+      'panel.label': '控制台',
+      'view.group': '功能切换',
+      'view.transmit': '发报',
+      'view.practice': '练习',
+      'field.message': '电文',
+      'field.placeholder': '输入英文，如 SOS',
+      'field.aria': '要发送的电文，仅支持 A 到 Z 与空格',
+      'field.clearAria': '清空电文',
+      'field.clearTitle': '清空',
+      'preset.group': '预设电文',
+      'preset.try': '试试',
+      'hint.transmit': '点「播放」听标准节奏，也可以用下方发报键自己打。',
+      'play.label': '播放电文',
+      'play.stop': '停止',
+      'play.ariaPlay': '播放电文',
+      'play.ariaStop': '停止播放',
+      'loop.label': '循环',
+      'loop.ariaOff': '循环播放',
+      'loop.ariaOn': '关闭循环播放',
+      'mute.label': '静音',
+      'mute.unmute': '取消静音',
+      'practice.label': '练习',
+      'practice.reset': '重来',
+      'practice.resetAria': '重来本题',
+      'practice.next': '换一题',
+      'practice.nextAria': '换一题',
+      'practice.nextDone': '下一题',
+      'practice.nextDoneAria': '下一题',
+      'hint.practice': '照着上面的字母逐字打；打错会标红并给出正确点划。',
+      'practice.targetAria': '练习文本：{target}，进度 {pos} / {total}',
+      'practice.wrongTitle': '你打的是 {actual}，应为 {expected}',
+      'practice.metaDone': '{correct}/{total} · 正确率 {accuracy}% · {seconds} 秒 · {wpm} WPM',
+      'practice.metaActive': '{pos}/{total} · 正确率 {accuracy} · 用时 {seconds} 秒',
+      'speed.label': '速度',
+      'speed.aria': '摩斯电码速度，每分钟词数',
+      'tip.pattern': '点 = 1 拍，划 = 3 拍；字母间停 3 拍，词间停 7 拍。',
+      'tip.unit': '{wpm} WPM（每分钟词数）· 1 拍 = {ms} ms',
+      'tip.adviceStart': '入门用单键即可；26 WPM 以上建议切到「双键」。',
+      'tip.adviceFast': '高速模式：用「双键」，F 点 / J 划，按住连发、同按交替。',
+      'status.ready': '准备就绪 · {n} 个字母',
+      'status.emptyInput': '输入 A–Z 字母开始',
+      'status.sending': '发送中 · {pos} / {total}',
+      'status.playingMsg': '正在试听 · {ch}',
+      'status.playDone': '试听完成 · {ch}（{glyphs}）',
+      'status.sentDone': '发送完成 · 共 {n} 个字母',
+      'status.stopped': '已停止 · 共 {n} 个字母',
+      'status.loop': '循环播放 · 即将重新开始',
+      'status.keyingCommit': '键入中 · 停 {ms} 自动成字',
+      'status.keyingCheck': '键入中 · 停 {ms} 自动判定',
+      'status.keyed': '已键入 · {ch}',
+      'status.invalid': '无效组合 · 已重置，请重新输入',
+      'status.invalidPractice': '无效组合 · 已重置，请重打当前字母',
+      'status.paddleHint': '双键自动键 · F 发点 / J 发划，同按交替',
+      'status.singleHint': '单键手键 · 按住超过 {ms} ms 判为划',
+      'status.practicePrep': '练习 · 准备中',
+      'status.practiceDoneStat': '练习完成 · 正确 {correct}/{total} · {accuracy}%',
+      'status.practiceProgress': '继续练习 · {pos}/{total}',
+      'status.practiceStart': '练习 · 用发报键打出 {total} 个字母',
+      'status.practiceRemind': '练习完成 · 点击「下一题」继续',
+      'status.correct': '正确 · {ch}',
+      'status.wrong': '打错了 · 应为 {ch}（{glyphs}）'
+    },
+    en: {
+      'doc.title': 'Morse Code · Learn & Practice',
+      'doc.desc': 'A beginner-friendly Morse code trainer with a letter tree, standard timing playback, single-key and dual-paddle keying, and a keying practice mode from 8 to 40 WPM.',
+      'app.label': 'Morse code interactive trainer',
+      'brand.title': 'Morse Code',
+      'brand.sub': 'LEARN & PRACTICE',
+      'lang.group': 'Language',
+      'lang.zhTitle': 'Switch to Chinese',
+      'lang.enTitle': 'Switch to English',
+      'legend.dot': 'Dot · 1 unit',
+      'legend.dash': 'Dash · 3 units',
+      'legend.note': 'Start at the beacon and follow the wires — each shape is that symbol',
+      'tree.canvas': 'Morse code letter tree: small circles are dots and bars are dashes. Click any letter to hear it.',
+      'tree.nodeAria': 'Letter {ch}, Morse {words}, click to listen',
+      'tree.nodeTitle': '{ch} · {glyphs} (click to listen)',
+      'tree.foot': 'Click a letter on the tree to hear it',
+      'tree.swipe': 'Swipe to see the full tree',
+      'sym.dot': 'dot',
+      'sym.dash': 'dash',
+      'key.morseAria': 'Telegraph key: tap for a dot, hold for a dash. You can also hold Space.',
+      'key.name': 'Morse Key',
+      'key.paddleGroup': 'Dual paddle keyer',
+      'key.dotAria': 'Dot key: sends a dot, or hold F on the keyboard',
+      'key.dashAria': 'Dash key: sends a dash, or hold J on the keyboard',
+      'key.dotName': 'Dot',
+      'key.dashName': 'Dash',
+      'key.modeGroup': 'Keying mode',
+      'key.modeSingle': 'Single',
+      'key.modeDual': 'Dual',
+      'key.modeSingleTitle': 'Single key: tap for dot, hold for dash',
+      'key.modeDualTitle': 'Dual paddle: separate dot and dash keys; hold to repeat, squeeze both to alternate',
+      'key.modeSingleDot': 'Tap · dot',
+      'key.modeSingleDash': 'Hold · dash',
+      'key.modeDualDot': 'Dot · F',
+      'key.modeDualDash': 'Dash · J',
+      'key.transcriptLabel': 'KEYED',
+      'key.space': 'Space',
+      'key.spaceAria': 'Insert a space',
+      'key.clear': 'Clear',
+      'key.clearAria': 'Clear manual input',
+      'key.restart': 'Restart',
+      'key.restartAria': 'Restart this prompt',
+      'key.waiting': 'Waiting for key…',
+      'caption.paddleCommit': 'Letter in {ms} · hold repeats / squeeze alternates',
+      'caption.paddleCheck': 'Check in {ms} · hold repeats / squeeze alternates',
+      'caption.singleCheck': 'Check after {ms} · spaces skipped{fast}',
+      'caption.singleCommit': 'Letter ends {ms} · space {word}{fast}',
+      'caption.fast': ' · Dual advised',
+      'caption.title.paddle': 'Dual paddle: hold Dot or Dash to repeat; hold both to alternate dot and dash. F = dot, J = dash.',
+      'caption.title.singleCheck': 'Single key: hold longer than {hold} ms for a dash; release and wait {gap} to check the letter. Spaces are skipped.',
+      'caption.title.singleCommit': 'Single key: hold longer than {hold} ms for a dash; release and wait {gap} to commit the letter, then {word} for a space.',
+      'panel.label': 'Control panel',
+      'view.group': 'Mode',
+      'view.transmit': 'Transmit',
+      'view.practice': 'Practice',
+      'field.message': 'Message',
+      'field.placeholder': 'Type English, e.g. SOS',
+      'field.aria': 'Message to send — letters A to Z and spaces only',
+      'field.clearAria': 'Clear message',
+      'field.clearTitle': 'Clear',
+      'preset.group': 'Message presets',
+      'preset.try': 'Try',
+      'hint.transmit': 'Press Play to hear standard timing, or key it yourself below.',
+      'play.label': 'Play message',
+      'play.stop': 'Stop',
+      'play.ariaPlay': 'Play message',
+      'play.ariaStop': 'Stop playback',
+      'loop.label': 'Loop',
+      'loop.ariaOff': 'Loop playback',
+      'loop.ariaOn': 'Turn loop off',
+      'mute.label': 'Mute',
+      'mute.unmute': 'Unmute',
+      'practice.label': 'Practice',
+      'practice.reset': 'Restart',
+      'practice.resetAria': 'Restart this prompt',
+      'practice.next': 'New',
+      'practice.nextAria': 'New prompt',
+      'practice.nextDone': 'Next',
+      'practice.nextDoneAria': 'Next prompt',
+      'hint.practice': 'Key each letter above; mistakes turn red and show the right pattern.',
+      'practice.targetAria': 'Practice text: {target}, progress {pos} / {total}',
+      'practice.wrongTitle': 'You keyed {actual}; expected {expected}',
+      'practice.metaDone': '{correct}/{total} · Accuracy {accuracy}% · {seconds} s · {wpm} WPM',
+      'practice.metaActive': '{pos}/{total} · Accuracy {accuracy} · Time {seconds} s',
+      'speed.label': 'Speed',
+      'speed.aria': 'Morse code speed in words per minute',
+      'tip.pattern': 'Dot = 1 unit, dash = 3 units; letter gap 3, word gap 7.',
+      'tip.unit': '{wpm} WPM (words per minute) · 1 unit = {ms} ms',
+      'tip.adviceStart': 'Single is fine to start; switch to Dual above 26 WPM.',
+      'tip.adviceFast': 'High speed: use Dual — F dot / J dash; hold repeats, squeeze alternates.',
+      'status.ready': 'Ready · {n} {n:letter|letters}',
+      'status.emptyInput': 'Type A–Z letters to start',
+      'status.sending': 'Sending · {pos} / {total}',
+      'status.playingMsg': 'Playing · {ch}',
+      'status.playDone': 'Played · {ch} ({glyphs})',
+      'status.sentDone': 'Sent · {n} {n:letter|letters}',
+      'status.stopped': 'Stopped · {n} {n:letter|letters}',
+      'status.loop': 'Looping · restarting',
+      'status.keyingCommit': 'Keying · letter ends in {ms}',
+      'status.keyingCheck': 'Keying · checked in {ms}',
+      'status.keyed': 'Keyed · {ch}',
+      'status.invalid': 'Invalid sequence · reset, try again',
+      'status.invalidPractice': 'Invalid sequence · reset, key this letter again',
+      'status.paddleHint': 'Dual paddle · F dot / J dash; squeeze to alternate',
+      'status.singleHint': 'Single key · hold over {ms} ms for a dash',
+      'status.practicePrep': 'Practice · preparing',
+      'status.practiceDoneStat': 'Practice complete · {correct}/{total} · {accuracy}%',
+      'status.practiceProgress': 'Practice · {pos}/{total}',
+      'status.practiceStart': 'Practice · key {total} {total:letter|letters}',
+      'status.practiceRemind': 'Complete · press Next to continue',
+      'status.correct': 'Correct · {ch}',
+      'status.wrong': 'Wrong · expected {ch} ({glyphs})'
+    }
+  };
+
+  function t(key, vars) {
+    const dict = I18N[state.lang] || I18N.zh;
+    let text = dict[key] !== undefined ? dict[key] : (I18N.zh[key] !== undefined ? I18N.zh[key] : key);
+    if (vars) {
+      text = text.replace(/\{(\w+):([^{}|]+)\|([^{}|]+)\}/g, (m, name, one, many) =>
+        String(vars[name]) === '1' ? one : many);
+      text = text.replace(/\{(\w+)\}/g, (m, name) =>
+        vars[name] !== undefined ? String(vars[name]) : m);
+    }
+    return text;
+  }
+
+  // Reference-inspired folded tree:
+  // dash chains run left across the top, dot chains run right; the remaining
+  // letters hang beneath, and every leaf node is an actual A–Z letter.
+  const C = Object.freeze({ c0: 164, c1: 246, c2: 328, c4: 492, c5: 574, c6: 656, c7: 738 });
+  const ROW = Object.freeze({ top: 92, r1: 168, r2: 244, r3: 324, c: 364, r4: 410, r5: 482 });
+  const ROOT_POS = { x: 410, y: ROW.top };
+
+  // shape: 'dot' = small circle, 'h' / 'v' = long rounded rectangle.
+  // The node shape itself tells whether a letter ends in a dot or a dash.
+  const NODES = [
+    // top spine, left to right: O M T · LED · E I S H
+    { ch: 'O', code: '---',  x: C.c0, y: ROW.top, shape: 'h',   label: 'top'    },
+    { ch: 'M', code: '--',   x: C.c1, y: ROW.top, shape: 'h',   label: 'top'    },
+    { ch: 'T', code: '-',    x: C.c2, y: ROW.top, shape: 'h',   label: 'top'    },
+    { ch: 'E', code: '.',    x: C.c4, y: ROW.top, shape: 'dot', label: 'top'    },
+    { ch: 'I', code: '..',   x: C.c5, y: ROW.top, shape: 'dot', label: 'top'    },
+    { ch: 'S', code: '...',  x: C.c6, y: ROW.top, shape: 'dot', label: 'top'    },
+    { ch: 'H', code: '....', x: C.c7, y: ROW.top, shape: 'dot', label: 'top'    },
+    // under M
+    { ch: 'G', code: '--.',  x: C.c1, y: ROW.r1,  shape: 'dot', label: 'right'  },
+    { ch: 'Q', code: '--.-', x: C.c0, y: ROW.r1,  shape: 'h',   label: 'bottom' },
+    { ch: 'Z', code: '--..', x: C.c1, y: ROW.r2,  shape: 'dot', label: 'right'  },
+    // under I / S
+    { ch: 'U', code: '..-',  x: C.c5, y: ROW.r1,  shape: 'v',   label: 'left'   },
+    { ch: 'V', code: '...-', x: C.c6, y: ROW.r1,  shape: 'v',   label: 'right'  },
+    { ch: 'F', code: '..-.', x: C.c5, y: ROW.r2,  shape: 'dot', label: 'right'  },
+    // middle row
+    { ch: 'Y', code: '-.--', x: C.c0, y: ROW.r3,  shape: 'h',   label: 'top'    },
+    { ch: 'K', code: '-.-',  x: C.c1, y: ROW.r3,  shape: 'h',   label: 'top'    },
+    { ch: 'N', code: '-.',   x: C.c2, y: ROW.r3,  shape: 'dot', label: 'right'  },
+    { ch: 'A', code: '.-',   x: C.c4, y: ROW.r3,  shape: 'v',   label: 'left'   },
+    { ch: 'R', code: '.-.',  x: C.c5, y: ROW.r3,  shape: 'dot', label: 'bottom' },
+    { ch: 'L', code: '.-..', x: C.c6, y: ROW.r3,  shape: 'dot', label: 'right'  },
+    // under K / N / A
+    { ch: 'C', code: '-.-.', x: C.c1, y: ROW.c,   shape: 'dot', label: 'right'  },
+    { ch: 'D', code: '-..',  x: C.c2, y: ROW.r4,  shape: 'dot', label: 'right'  },
+    { ch: 'W', code: '.--',  x: C.c4, y: ROW.r4,  shape: 'v',   label: 'left'   },
+    { ch: 'P', code: '.--.', x: C.c5, y: ROW.r4,  shape: 'dot', label: 'right'  },
+    // bottom row
+    { ch: 'X', code: '-..-', x: C.c1, y: ROW.r4,  shape: 'h',   label: 'left'   },
+    { ch: 'B', code: '-...', x: C.c2, y: ROW.r5,  shape: 'dot', label: 'left'   },
+    { ch: 'J', code: '.---', x: C.c4, y: ROW.r5,  shape: 'v',   label: 'right'  }
+  ];
+
+  // Every edge ends at a real letter; empty branches are intentionally omitted.
+  const EDGE_SPECS = [
+    { from: '',   to: 'T' },
+    { from: '',   to: 'E' },
+    { from: 'T',  to: 'M' },
+    { from: 'M',  to: 'O' },
+    { from: 'E',  to: 'I' },
+    { from: 'I',  to: 'S' },
+    { from: 'S',  to: 'H' },
+    { from: 'T',  to: 'N' },
+    { from: 'M',  to: 'G' },
+    { from: 'G',  to: 'Q' },
+    { from: 'G',  to: 'Z' },
+    { from: 'I',  to: 'U' },
+    { from: 'S',  to: 'V' },
+    { from: 'U',  to: 'F' },
+    { from: 'N',  to: 'K' },
+    { from: 'K',  to: 'Y' },
+    { from: 'K',  to: 'C' },
+    { from: 'N',  to: 'D' },
+    { from: 'D',  to: 'B' },
+    { from: 'D',  to: 'X' },
+    { from: 'E',  to: 'A' },
+    { from: 'A',  to: 'R' },
+    { from: 'R',  to: 'L' },
+    { from: 'A',  to: 'W' },
+    { from: 'W',  to: 'P' },
+    { from: 'W',  to: 'J' }
+  ];
+
+  /* ══════════════════════════════════════════════════════════════
+     DOM references
+     ══════════════════════════════════════════════════════════════ */
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  const treeWrap = $('#treeWrap');
+  const svg = $('#morseTree');
+  const panel = $('#panel');
+  const letterEl = $('#letter');
+  const symbolsEl = $('#symbols');
+  const statusEl = $('#status');
+  const statusText = $('#statusText');
+  const input = $('#messageInput');
+  const clearBtn = $('#clearBtn');
+  const playBtn = $('#playBtn');
+  const playLabel = $('#playLabel');
+  const loopBtn = $('#loopBtn');
+  const speedInput = $('#speedInput');
+  const wpmLabel = $('#wpmLabel');
+  const muteBtn = $('#muteBtn');
+  const chips = $$('.chip');
+  const langBtns = $$('.lang-btn');
+  const timingDetail = $('#timingDetail');
+  const speedAdvice = $('#speedAdvice');
+
+  const viewTabs = $$('.view-tab');
+  const transmitView = $('#transmitView');
+  const practiceView = $('#practiceView');
+  const practiceTarget = $('#practiceTarget');
+  const practiceMeta = $('#practiceMeta');
+  const practiceResetBtn = $('#practiceResetBtn');
+  const practiceNextBtn = $('#practiceNextBtn');
+
+  const readoutEl = $('.readout');
+  const keyModule = $('#keyModule');
+  const morseKey = $('#morseKey');
+  const dotKey = $('#dotKey');
+  const dashKey = $('#dashKey');
+  const keyMeterFill = $('#keyMeterFill');
+  const keyModeDot = $('#keyModeDot');
+  const keyModeDash = $('#keyModeDash');
+  const keyModeDotText = $('#keyModeDotText');
+  const keyModeDashText = $('#keyModeDashText');
+  const keyModeTabs = $$('.key-mode-tab');
+  const keyedText = $('#keyedText');
+  const keySpaceBtn = $('#keySpaceBtn');
+  const keyClearBtn = $('#keyClearBtn');
+  const keyCaption = $('#keyCaption');
+
+  /* ══════════════════════════════════════════════════════════════
+     State
+     ══════════════════════════════════════════════════════════════ */
+
+  const state = {
+    lang: 'zh',
+    message: 'MORSE CODE',
+    wpm: 12,
+    loop: false,
+    muted: false,
+    playing: false,
+    loopPending: false,
+    mode: null,          // playback: 'message' | 'letter'
+    plan: null,
+    unitMs: 100,
+    startPerf: 0,
+    raf: 0,
+    loopTimer: null,
+    playbackSeq: 0,
+    eventIndex: -1,
+    charIndex: -1,
+    restChar: null,
+    currentBus: null,
+    view: VIEW.TRANSMIT,
+    keyMode: KEY_MODE.SINGLE
+  };
+
+  const status = { tone: 'idle', key: 'status.ready', vars: {} };
+
+  let audioCtx = null;
+  let masterGain = null;
+
+  // Manual keying state (single key and dual-paddle keyer share the buffer).
+  const manual = {
+    seq: '',                  // symbols of the letter currently being keyed
+    text: '',                 // committed letters for the active view
+    lastSymbol: null,
+    press: null,
+    commitTimer: null,
+    spaceTimer: null,
+    lastToneEndAt: 0
+  };
+
+  const transcripts = { transmit: '', practice: '' };
+
+  const keyer = {
+    dotSources: new Set(),
+    dashSources: new Set(),
+    running: false,
+    polling: null,
+    cursorPerf: 0,
+    activeElement: null,      // { sym, startPerf, endPerf, gapShown }
+    lastElement: null,
+    lastElementEndPerf: 0,
+    order: null,
+    memory: null,
+    pendingTap: null
+  };
+
+  const practice = {
+    target: '',
+    letters: [],              // [{ ch, wordEnd }]
+    pos: 0,
+    results: [],              // [{ expected, actual, correct }]
+    done: false,
+    startedAt: 0,
+    elapsedMs: 0,
+    totalUnits: 0
+  };
+  let practiceQueue = PRACTICE_BANK.slice();
+
+  // ITU-R M.1677-1 rhythm: dot 1, dash 3, intra 1, letter gap 3, word gap 7.
+  // Speed follows the PARIS convention: one unit = 1200 / WPM milliseconds.
+  const unitMs = () => 1200 / state.wpm;
+  const dotDashThresholdMs = () => Math.max(2 * unitMs(), 120);
+  const letterGapMs = () => 3 * unitMs();
+  const wordGapMs = () => 7 * unitMs();
+  const fmtMs = (ms) => `${Math.round(ms)} ms`;
+
+  const nodeEls = new Map();     // code → <g class="node">
+  const edgeEls = new Map();     // child code → <g class="edge">
+  const nodePos = new Map();     // code → {x, y}
+  let rootEl = null;
+
+  /* ══════════════════════════════════════════════════════════════
+     Build the SVG circuit tree
+     ══════════════════════════════════════════════════════════════ */
+
+  const SHAPE = {
+    dot: { hx: 14,   hy: 14   },
+    h:   { hx: 25,   hy: 10.5 },
+    v:   { hx: 10.5, hy: 22   }
+  };
+
+  const fmt = (n) => {
+    const v = Math.round(n * 100) / 100;
+    return Object.is(v, -0) ? '0' : String(v);
+  };
+
+  function svgEl(tag, attrs = {}, text) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v !== null && v !== undefined) el.setAttribute(k, v);
+    }
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function roundedPolyline(points, radius = 10) {
+    if (points.length === 2) {
+      return `M${fmt(points[0][0])} ${fmt(points[0][1])} L${fmt(points[1][0])} ${fmt(points[1][1])}`;
+    }
+    let d = `M${fmt(points[0][0])} ${fmt(points[0][1])}`;
+    for (let i = 1; i < points.length - 1; i++) {
+      const [p0, p1, p2] = [points[i - 1], points[i], points[i + 1]];
+      const v1 = [p1[0] - p0[0], p1[1] - p0[1]];
+      const v2 = [p2[0] - p1[0], p2[1] - p1[1]];
+      const l1 = Math.hypot(v1[0], v1[1]);
+      const l2 = Math.hypot(v2[0], v2[1]);
+      const r = Math.min(radius, l1 / 2, l2 / 2);
+      const sx = p1[0] - (v1[0] / l1) * r;
+      const sy = p1[1] - (v1[1] / l1) * r;
+      const ex = p1[0] + (v2[0] / l2) * r;
+      const ey = p1[1] + (v2[1] / l2) * r;
+      d += ` L${fmt(sx)} ${fmt(sy)} Q${fmt(p1[0])} ${fmt(p1[1])} ${fmt(ex)} ${fmt(ey)}`;
+    }
+    const last = points[points.length - 1];
+    d += ` L${fmt(last[0])} ${fmt(last[1])}`;
+    return d;
+  }
+
+  function codeToGlyphs(code) {
+    return code.split('').map((s) => (s === '.' ? '·' : '—')).join(' ');
+  }
+
+  function codeToWords(code) {
+    return code.split('').map((s) => t(s === '.' ? 'sym.dot' : 'sym.dash')).join(' ');
+  }
+
+  function defineDefs() {
+    const defs = svgEl('defs');
+
+    const gradients = [
+      ['dotDark', 'radialGradient', { cx: '35%', cy: '28%', r: '85%' }, [
+        ['0%', '#3b4841'], ['55%', '#1d2521'], ['100%', '#111613']
+      ]],
+      ['pillDark', 'linearGradient', { x1: '0', y1: '0', x2: '0', y2: '1' }, [
+        ['0%', '#36423b'], ['50%', '#222a25'], ['100%', '#121714']
+      ]],
+      ['dotRest', 'radialGradient', { cx: '35%', cy: '28%', r: '85%' }, [
+        ['0%', '#e2ffd0'], ['55%', '#99d57f'], ['100%', '#5d9948']
+      ]],
+      ['dashRest', 'linearGradient', { x1: '0', y1: '0', x2: '0', y2: '1' }, [
+        ['0%', '#efe1bd'], ['50%', '#b7a272'], ['100%', '#85734b']
+      ]],
+      ['dotLit', 'radialGradient', { cx: '35%', cy: '28%', r: '85%' }, [
+        ['0%', '#ffffff'], ['42%', '#ccff9f'], ['100%', '#70e338']
+      ]],
+      ['dashLit', 'linearGradient', { x1: '0', y1: '0', x2: '0', y2: '1' }, [
+        ['0%', '#fff9e7'], ['45%', '#ffdb7e'], ['100%', '#f0a52b']
+      ]],
+      ['rootDark', 'linearGradient', { x1: '0', y1: '0', x2: '0', y2: '1' }, [
+        ['0%', '#463616'], ['100%', '#1b1408']
+      ]],
+      ['rootRest', 'linearGradient', { x1: '0', y1: '0', x2: '0', y2: '1' }, [
+        ['0%', '#d6b25f'], ['55%', '#8f702e'], ['100%', '#4f3d18']
+      ]],
+      ['rootLit', 'linearGradient', { x1: '0', y1: '0', x2: '0', y2: '1' }, [
+        ['0%', '#fff5cf'], ['45%', '#ffd563'], ['100%', '#eda22b']
+      ]]
+    ];
+
+    for (const [id, type, attrs, stops] of gradients) {
+      const g = svgEl(type, { id, ...attrs });
+      for (const [offset, color] of stops) {
+        g.append(svgEl('stop', { offset, 'stop-color': color }));
+      }
+      defs.append(g);
+    }
+    svg.append(defs);
+  }
+
+  function appendNodeShape(parent, shape, cls, grow = 0, extra = {}) {
+    if (shape === 'dot') {
+      parent.append(svgEl('circle', {
+        class: cls, cx: 0, cy: 0, r: SHAPE.dot.hx + grow, ...extra
+      }));
+      return;
+    }
+    const half = SHAPE[shape];
+    parent.append(svgEl('rect', {
+      class: cls,
+      x: -(half.hx + grow),
+      y: -(half.hy + grow),
+      width: (half.hx + grow) * 2,
+      height: (half.hy + grow) * 2,
+      rx: 6.5 + grow,
+      ...extra
+    }));
+  }
+
+  function buildTree() {
+    defineDefs();
+
+    const edgesLayer = svgEl('g', { class: 'edges', 'aria-hidden': 'true' });
+    const nodesLayer = svgEl('g', { class: 'nodes' });
+
+    // positions are keyed by letter; the root uses the empty string
+    nodePos.set('', { x: ROOT_POS.x, y: ROOT_POS.y });
+    for (const n of NODES) nodePos.set(n.ch, { x: n.x, y: n.y });
+
+    const nodeByChar = new Map(NODES.map((n) => [n.ch, n]));
+
+    // edges: plain wires — the destination node shape carries the dot / dash cue
+    for (const spec of EDGE_SPECS) {
+      const parent = nodePos.get(spec.from);
+      const child = nodePos.get(spec.to);
+      if (!parent || !child) continue;
+
+      const toNode = nodeByChar.get(spec.to);
+      if (!toNode) continue;
+      const sym = toNode.code.endsWith('.') ? 'dot' : 'dash';
+
+      const g = svgEl('g', { class: 'edge' });
+      g.dataset.to = toNode.code;
+      g.dataset.sym = sym;
+
+      const points = [
+        [parent.x, parent.y],
+        ...(spec.via || []).map(([x, y]) => [x, y]),
+        [child.x, child.y]
+      ];
+      g.append(svgEl('path', { class: 'wire', d: roundedPolyline(points, 10) }));
+      edgesLayer.append(g);
+      edgeEls.set(toNode.code, g);
+    }
+
+    // root beacon (LED funnel)
+    rootEl = svgEl('g', { class: 'node node-root', 'aria-hidden': 'true' });
+    rootEl.dataset.code = '';
+    rootEl.setAttribute('transform', `translate(${ROOT_POS.x} ${ROOT_POS.y})`);
+    rootEl.append(
+      svgEl('path', { class: 'root-stem', d: 'M0 -8 V 0' }),
+      svgEl('path', { class: 'root-dish', d: 'M-16 -25 H16 L5 -8 H-5 Z' }),
+      svgEl('path', { class: 'root-prongs', d: 'M0 -10 L-8 -21.5 M0 -10 L8 -21.5' }),
+      svgEl('circle', { class: 'root-tip', cx: -8, cy: -22, r: 1.9 }),
+      svgEl('circle', { class: 'root-tip', cx: 8, cy: -22, r: 1.9 }),
+      svgEl('circle', { class: 'root-core', cx: 0, cy: -10, r: 2.3 })
+    );
+    nodesLayer.append(rootEl);
+    nodeEls.set('', rootEl);
+
+    // letter nodes
+    for (const n of NODES) {
+      const ext = SHAPE[n.shape];
+      const g = svgEl('g', {
+        class: 'node',
+        role: 'button',
+        tabindex: '0',
+        'aria-label': t('tree.nodeAria', { ch: n.ch, words: codeToWords(n.code) })
+      });
+      g.dataset.code = n.code;
+      g.dataset.char = n.ch;
+      g.dataset.sym = n.code.endsWith('.') ? 'dot' : 'dash';
+      g.dataset.shape = n.shape;
+      g.setAttribute('transform', `translate(${n.x} ${n.y})`);
+
+      const title = svgEl('title', {}, t('tree.nodeTitle', { ch: n.ch, glyphs: codeToGlyphs(n.code) }));
+      g.append(title);
+
+      appendNodeShape(g, n.shape, 'node-shape');
+
+      let lx = 0, ly = 0, anchor = 'middle';
+      if (n.label === 'top') {
+        lx = 0; ly = -26; anchor = 'middle';
+      } else if (n.label === 'bottom') {
+        lx = 0; ly = ext.hy + 27; anchor = 'middle';
+      } else if (n.label === 'left') {
+        lx = -(ext.hx + 10); ly = 8.2; anchor = 'end';
+      } else {
+        lx = ext.hx + 10; ly = 8.2; anchor = 'start';
+      }
+      g.append(svgEl('text', { class: 'node-label', x: lx, y: ly, 'text-anchor': anchor }, n.ch));
+
+      appendNodeShape(g, n.shape, 'focus-ring', 4.5);
+      appendNodeShape(g, n.shape, 'node-hit', n.shape === 'dot' ? 8 : 7, { fill: 'transparent' });
+
+      nodesLayer.append(g);
+      nodeEls.set(n.code, g);
+    }
+
+    svg.append(edgesLayer, nodesLayer);
+  }
+
+  function refreshTreeLabels() {
+    for (const n of NODES) {
+      const g = nodeEls.get(n.code);
+      if (!g) continue;
+      g.setAttribute('aria-label', t('tree.nodeAria', { ch: n.ch, words: codeToWords(n.code) }));
+      const title = g.querySelector('title');
+      if (title) title.textContent = t('tree.nodeTitle', { ch: n.ch, glyphs: codeToGlyphs(n.code) });
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Message preparation
+     ══════════════════════════════════════════════════════════════ */
+
+  function sanitizeInput(raw) {
+    return String(raw)
+      .toUpperCase()
+      .replace(/[^A-Z ]+/g, '')
+      .replace(/ {2,}/g, ' ')
+      .replace(/^ +/, '')
+      .slice(0, MAX_LEN);
+  }
+
+  function letterCount(text) {
+    return (text.match(/[A-Z]/g) || []).length;
+  }
+
+  /**
+   * Builds a timeline in dot-units. Every tone event lights one more branch
+   * of the letter's path in the tree.
+   * ITU timing: dot = 1, dash = 3, intra-symbol gap = 1,
+   * gap between letters = 3, gap between words = 7.
+   */
+  function buildPlan(rawText, mode, singleChar) {
+    const clean = String(rawText || '').replace(/\s+/g, ' ').trim();
+    if (!clean || !/^[A-Z ]+$/.test(clean)) return null;
+
+    const chars = [];
+    const events = [];
+    let cursor = 0;
+    let charCount = 0;
+
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      if (ch === ' ') continue;
+      const code = MORSE[ch];
+      if (!code) continue;
+
+      const startUnit = cursor;
+      const tones = [];
+      for (let s = 0; s < code.length; s++) {
+        const dur = code[s] === '.' ? 1 : 3;
+        const start = cursor;
+        const end = start + dur;
+        events.push({ start, end, charIndex: charCount, symIndex: s, char: ch, code, tone: code[s] });
+        tones.push({ start, end, tone: code[s] });
+        cursor = end;
+        if (s < code.length - 1) cursor += 1;
+      }
+
+      const lastToneEnd = cursor;
+      const next = i + 1 < clean.length ? clean[i + 1] : null;
+      if (next === ' ') cursor += 7;
+      else if (next) cursor += 3;
+
+      chars.push({ char: ch, code, index: charCount, startUnit, lastToneEnd, tones });
+      charCount++;
+    }
+
+    if (!chars.length) return null;
+
+    return {
+      clean,
+      mode,
+      singleChar: singleChar || null,
+      chars,
+      events,
+      totalUnits: chars[chars.length - 1].lastToneEnd
+    };
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Readout & status
+     ══════════════════════════════════════════════════════════════ */
+
+  function renderSymbols(code, playing = false) {
+    symbolsEl.replaceChildren();
+    symbolsEl.classList.toggle('is-playing', playing);
+    for (const s of code) {
+      const el = document.createElement('span');
+      el.className = 'sym ' + (s === '.' ? 'dot' : 'dash');
+      symbolsEl.append(el);
+    }
+  }
+
+  function renderPreview(ch) {
+    letterEl.textContent = ch;
+    renderSymbols(MORSE[ch], false);
+  }
+
+  function renderEmpty() {
+    letterEl.textContent = '';
+    symbolsEl.replaceChildren();
+    symbolsEl.classList.remove('is-playing');
+  }
+
+  function setStatus(tone, key, vars = {}) {
+    status.tone = tone;
+    status.key = key;
+    status.vars = vars;
+    statusEl.dataset.tone = tone;
+    statusText.textContent = t(key, vars);
+  }
+
+  function refreshStatus() {
+    statusEl.dataset.tone = status.tone;
+    statusText.textContent = t(status.key, status.vars);
+  }
+
+  function setPlayingSymbols(plan, charIndex, stepIndex) {
+    const ch = plan.chars[charIndex];
+    letterEl.textContent = ch.char;
+    renderSymbols(ch.code, true);
+    const syms = symbolsEl.children;
+    for (let i = 0; i < syms.length; i++) {
+      syms[i].classList.toggle('done', i < stepIndex);
+      syms[i].classList.toggle('on', i === stepIndex);
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Tree lighting
+     ══════════════════════════════════════════════════════════════ */
+
+  const activeNodes = new Set();
+  const activeEdges = new Set();
+  const pingTimers = new WeakMap();
+
+  function clearTree() {
+    for (const el of activeNodes) el.classList.remove('lit', 'rest', 'target');
+    for (const el of activeEdges) el.classList.remove('lit', 'rest');
+    activeNodes.clear();
+    activeEdges.clear();
+  }
+
+  function triggerPing(node) {
+    if (!node) return;
+    node.classList.remove('ping');
+    // Force a style flush so the animation restarts on repeated arrivals.
+    void node.getBoundingClientRect();
+    node.classList.add('ping');
+    clearTimeout(pingTimers.get(node));
+    pingTimers.set(node, setTimeout(() => node.classList.remove('ping'), 680));
+  }
+
+  /**
+   * Lights the path for the first `depth` symbols of `code`.
+   * phase: 'lit' (keying / playing) or 'rest' (preview).
+   */
+  function setTreePath(code, depth, phase, opts = {}) {
+    clearTree();
+    const phaseClass = phase === 'lit' ? 'lit' : 'rest';
+    const walk = Math.max(0, Math.min(depth, code.length));
+    const prefixCodes = [''];
+
+    let prefix = '';
+    for (let i = 0; i < walk; i++) {
+      prefix += code[i];
+      prefixCodes.push(prefix);
+      const edge = edgeEls.get(prefix);
+      if (edge) {
+        edge.classList.add(phaseClass);
+        activeEdges.add(edge);
+      }
+    }
+
+    let lastNode = null;
+    for (const pc of prefixCodes) {
+      const node = nodeEls.get(pc);
+      if (!node) continue;
+      node.classList.add(phaseClass);
+      activeNodes.add(node);
+      lastNode = node;
+    }
+
+    if (lastNode && !lastNode.classList.contains('node-root')) {
+      lastNode.classList.add('target');
+      if (opts.ping) triggerPing(lastNode);
+    }
+  }
+
+  function setRestState(ch) {
+    state.restChar = ch;
+    renderPreview(ch);
+    setTreePath(MORSE[ch], MORSE[ch].length, 'rest');
+    panel.dataset.phase = 'idle';
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Practice engine
+     ══════════════════════════════════════════════════════════════ */
+
+  function parsePracticeTarget(text) {
+    const letters = [];
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === ' ') continue;
+      let j = i + 1;
+      let sawSpace = false;
+      while (j < text.length && text[j] === ' ') {
+        sawSpace = true;
+        j++;
+      }
+      letters.push({ ch: text[i], wordEnd: sawSpace && j < text.length });
+    }
+    return letters;
+  }
+
+  function practiceElapsedMs() {
+    return practice.elapsedMs + (practice.startedAt ? performance.now() - practice.startedAt : 0);
+  }
+
+  function practiceStartClock() {
+    if (state.view === VIEW.PRACTICE && !practice.done && practice.letters.length && !practice.startedAt) {
+      practice.startedAt = performance.now();
+    }
+  }
+
+  function practicePauseClock() {
+    if (practice.startedAt) {
+      practice.elapsedMs += performance.now() - practice.startedAt;
+      practice.startedAt = 0;
+    }
+  }
+
+  function practiceStats() {
+    const total = practice.letters.length;
+    const correct = practice.results.reduce((n, r) => n + (r.correct ? 1 : 0), 0);
+    const attempted = practice.results.length;
+    const accuracy = attempted ? Math.round((correct / attempted) * 100) : null;
+    const elapsed = practiceElapsedMs();
+    const seconds = elapsed / 1000;
+    // Standard PARIS word = 50 units, including the trailing word gap.
+    const wpm = elapsed > 0 ? (practice.totalUnits / 50) / (elapsed / 60000) : 0;
+    return { total, correct, attempted, accuracy, elapsed, seconds, wpm };
+  }
+
+  function setPracticeStatus() {
+    const total = practice.letters.length;
+    if (!total) {
+      setStatus('idle', 'status.practicePrep');
+      return;
+    }
+    if (practice.done) {
+      const s = practiceStats();
+      setStatus('done', 'status.practiceDoneStat', { correct: s.correct, total: s.total, accuracy: s.accuracy });
+      return;
+    }
+    if (practice.pos > 0) {
+      setStatus('idle', 'status.practiceProgress', { pos: practice.pos, total });
+      return;
+    }
+    setStatus('idle', 'status.practiceStart', { total });
+  }
+
+  function renderPracticeTarget() {
+    const frag = document.createDocumentFragment();
+    let wordEl = null;
+    let i = 0;
+    for (const ch of practice.target) {
+      if (ch === ' ') {
+        wordEl = null;
+        const gap = document.createElement('span');
+        gap.className = 'target-space';
+        gap.setAttribute('aria-hidden', 'true');
+        frag.append(gap);
+        continue;
+      }
+      // Keep each word in its own non-wrapping group so lines break at word
+      // boundaries (never in the middle of BROWN, for example).
+      if (!wordEl) {
+        wordEl = document.createElement('span');
+        wordEl.className = 'target-word';
+        frag.append(wordEl);
+      }
+      const span = document.createElement('span');
+      span.className = 'target-char';
+      span.textContent = ch;
+      const res = practice.results[i];
+      if (res) {
+        span.classList.add(res.correct ? 'is-correct' : 'is-wrong');
+        if (!res.correct) span.title = t('practice.wrongTitle', { actual: res.actual, expected: res.expected });
+      } else if (i === practice.pos && !practice.done) {
+        span.classList.add('is-current');
+      }
+      wordEl.append(span);
+      i++;
+    }
+    practiceTarget.replaceChildren(frag);
+    if (practice.target) {
+      practiceTarget.setAttribute('aria-label', t('practice.targetAria', {
+        target: practice.target,
+        pos: practice.pos,
+        total: practice.letters.length
+      }));
+    } else {
+      practiceTarget.setAttribute('aria-label', t('practice.label'));
+    }
+  }
+
+  function renderPracticeMeta() {
+    if (!practice.letters.length) {
+      practiceMeta.textContent = '';
+      return;
+    }
+    const s = practiceStats();
+    if (practice.done) {
+      practiceMeta.textContent = t('practice.metaDone', {
+        correct: s.correct,
+        total: s.total,
+        accuracy: s.accuracy,
+        seconds: s.seconds.toFixed(1),
+        wpm: s.wpm.toFixed(1)
+      });
+    } else {
+      practiceMeta.textContent = t('practice.metaActive', {
+        pos: practice.pos,
+        total: s.total,
+        accuracy: s.accuracy === null ? '—' : s.accuracy + '%',
+        seconds: s.seconds.toFixed(1)
+      });
+    }
+  }
+
+  function renderPracticeUI() {
+    renderPracticeTarget();
+    renderPracticeMeta();
+    practiceNextBtn.classList.toggle('is-primary', practice.done);
+    practiceNextBtn.textContent = t(practice.done ? 'practice.nextDone' : 'practice.next');
+    practiceNextBtn.setAttribute('aria-label', t(practice.done ? 'practice.nextDoneAria' : 'practice.nextAria'));
+  }
+
+  function showPracticeStandby() {
+    clearManualIndicator();
+    state.restChar = null;
+    renderEmpty();
+    clearTree();
+    updateTransportUI(false);
+    panel.dataset.phase = 'idle';
+    setPracticeStatus();
+    renderPracticeUI();
+  }
+
+  function shuffleTexts(items) {
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [items[i], items[j]] = [items[j], items[i]];
+    }
+    return items;
+  }
+
+  function startPractice(text) {
+    const clean = sanitizeInput(text).trim();
+    const plan = buildPlan(clean, 'practice');
+    const letters = parsePracticeTarget(clean);
+    if (!plan || !letters.length) return;
+
+    stopPlayback({ silent: true, toRest: false });
+    abortActiveInput();
+
+    practice.target = clean;
+    practice.letters = letters;
+    practice.pos = 0;
+    practice.results = [];
+    practice.done = false;
+    practice.startedAt = 0;
+    practice.elapsedMs = 0;
+    // +7 units: the trailing word gap, so PARIS itself equals the standard 50 units.
+    practice.totalUnits = plan.totalUnits + 7;
+
+    transcripts.practice = '';
+    manual.text = '';
+    manual.seq = '';
+    clearManualIndicator();
+    renderKeyedText();
+    showPracticeStandby();
+  }
+
+  function nextPractice() {
+    if (!practiceQueue.length) {
+      practiceQueue = shuffleTexts(PRACTICE_BANK.slice());
+      if (practiceQueue[0] === practice.target && practiceQueue.length > 1) {
+        practiceQueue.push(practiceQueue.shift());
+      }
+    }
+    startPractice(practiceQueue.shift());
+  }
+
+  function restartPractice() {
+    if (practice.target) startPractice(practice.target);
+    else nextPractice();
+  }
+
+  function remindPracticeDone() {
+    setStatus('done', 'status.practiceRemind');
+  }
+
+  function finishPractice() {
+    practicePauseClock();
+    practice.done = true;
+    const s = practiceStats();
+    const lastResult = practice.results[practice.results.length - 1];
+    if (lastResult && MORSE[lastResult.actual]) {
+      state.restChar = lastResult.actual;
+      renderPreview(lastResult.actual);
+      setTreePath(MORSE[lastResult.actual], MORSE[lastResult.actual].length, 'rest');
+    }
+    renderKeyedText();
+    renderPracticeUI();
+    panel.dataset.phase = 'idle';
+    setStatus('done', 'status.practiceDoneStat', { correct: s.correct, total: s.total, accuracy: s.accuracy });
+  }
+
+  /**
+   * Records one keyed letter into the current practice prompt.
+   * Returns the letter, or null when the prompt is already complete.
+   */
+  function practiceRegisterLetter(letter, opts = {}) {
+    const { silent = false, visual = true } = opts;
+    if (state.view !== VIEW.PRACTICE || practice.done || !practice.letters.length) return null;
+    if (practice.pos >= practice.letters.length) return null;
+
+    practiceStartClock();
+    const item = practice.letters[practice.pos];
+    const expected = item.ch;
+    const correct = letter === expected;
+
+    practice.results.push({ expected, actual: letter, correct });
+    practice.pos++;
+
+    // Transcript shows the letters actually keyed; word spaces are inserted
+    // automatically when a word in the target is finished.
+    manual.text += letter;
+    if (item.wordEnd && practice.pos < practice.letters.length) manual.text += ' ';
+    transcripts.practice = manual.text;
+
+    if (visual) {
+      state.restChar = letter;
+      renderPreview(letter);
+      setTreePath(MORSE[letter], MORSE[letter].length, 'rest');
+      panel.dataset.phase = 'idle';
+      if (!silent) {
+        if (correct) {
+          setStatus('done', 'status.correct', { ch: letter });
+        } else {
+          setStatus('error', 'status.wrong', { ch: expected, glyphs: codeToGlyphs(MORSE[expected]) });
+        }
+      }
+    }
+    if (!correct) playErrorTone();
+
+    const finished = practice.pos >= practice.letters.length;
+    renderKeyedText();
+    if (finished) finishPractice();
+    else renderPracticeUI();
+    return letter;
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Web Audio — clean CW sidetone
+     ══════════════════════════════════════════════════════════════ */
+
+  const TONE_HZ = 680;
+  const PEAK_GAIN = 0.3;
+  const MASTER_LEVEL = 0.9;
+
+  function ensureAudio() {
+    if (audioCtx) {
+      if (audioCtx.state === 'suspended') {
+        return audioCtx.resume().catch(() => {});
+      }
+      return Promise.resolve();
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return Promise.reject(new Error('Web Audio is not supported'));
+
+    audioCtx = new AC();
+
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = state.muted ? 0 : MASTER_LEVEL;
+
+    const comp = audioCtx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 14;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.12;
+
+    masterGain.connect(comp);
+    comp.connect(audioCtx.destination);
+
+    if (audioCtx.state === 'suspended') {
+      return audioCtx.resume().catch(() => {});
+    }
+    return Promise.resolve();
+  }
+
+  function scheduleTone(ctx, t0, t1, destination, opts = {}) {
+    const dur = t1 - t0;
+    if (dur <= 0) return;
+
+    const freq = opts.freq || TONE_HZ;
+    const peak = opts.peak === undefined ? PEAK_GAIN : opts.peak;
+    const triLevel = opts.tri === undefined ? 0.2 : opts.tri;
+
+    const env = ctx.createGain();
+    const attack = Math.min(0.005, dur * 0.25);
+    const release = Math.min(0.014, dur * 0.35);
+    const holdEnd = Math.max(t0 + attack, t1 - release);
+
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.linearRampToValueAtTime(peak, t0 + attack);
+    env.gain.setValueAtTime(peak, holdEnd);
+    env.gain.linearRampToValueAtTime(0.0001, t1);
+    env.connect(destination);
+
+    // Warm fundamental + a touch of filtered triangle for body.
+    const oscSine = ctx.createOscillator();
+    oscSine.type = 'sine';
+    oscSine.frequency.setValueAtTime(freq, t0);
+    const gSine = ctx.createGain();
+    gSine.gain.value = 0.8;
+    oscSine.connect(gSine).connect(env);
+
+    const oscTri = ctx.createOscillator();
+    oscTri.type = 'triangle';
+    oscTri.frequency.setValueAtTime(freq, t0);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = Math.min(6000, freq * 2.2);
+    lp.Q.value = 0.5;
+    const gTri = ctx.createGain();
+    gTri.gain.value = triLevel;
+    oscTri.connect(lp).connect(gTri).connect(env);
+
+    const stopAt = t1 + 0.04;
+    oscSine.start(t0);
+    oscSine.stop(stopAt);
+    oscTri.start(t0);
+    oscTri.stop(stopAt);
+  }
+
+  function schedulePlanAudio(plan, unitMsValue, startCtxTime) {
+    if (!audioCtx || !masterGain) return;
+    const unit = unitMsValue / 1000;
+    const bus = audioCtx.createGain();
+    bus.gain.value = 1;
+    bus.connect(masterGain);
+    state.currentBus = bus;
+
+    for (const ev of plan.events) {
+      scheduleTone(audioCtx, startCtxTime + ev.start * unit, startCtxTime + ev.end * unit, bus);
+    }
+  }
+
+  function stopAudioBus() {
+    if (!audioCtx || !state.currentBus) return;
+    const bus = state.currentBus;
+    state.currentBus = null;
+    const now = audioCtx.currentTime;
+    try {
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), now);
+      bus.gain.linearRampToValueAtTime(0.0001, now + 0.012);
+    } catch (err) { /* noop */ }
+    setTimeout(() => {
+      try { bus.disconnect(); } catch (err) { /* noop */ }
+    }, 80);
+  }
+
+  function updateMuteUI() {
+    muteBtn.classList.toggle('is-muted', state.muted);
+    muteBtn.setAttribute('aria-pressed', String(state.muted));
+    muteBtn.setAttribute('aria-label', t(state.muted ? 'mute.unmute' : 'mute.label'));
+    muteBtn.title = t(state.muted ? 'mute.unmute' : 'mute.label');
+  }
+
+  function setMuted(muted) {
+    state.muted = muted;
+    updateMuteUI();
+    if (audioCtx && masterGain) {
+      const now = audioCtx.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setTargetAtTime(muted ? 0 : MASTER_LEVEL, now, 0.012);
+    }
+  }
+
+  // Manual single-key tone: exact 1 : 3 length at the current WPM (no artificial floor).
+  function playManualTone(sym) {
+    ensureAudio()
+      .then(() => {
+        if (!audioCtx || !masterGain) return;
+        const u = unitMs() / 1000;
+        const dur = sym === '.' ? u : 3 * u;
+        const now = audioCtx.currentTime + 0.008;
+        scheduleTone(audioCtx, now, now + dur, masterGain);
+      })
+      .catch(() => {});
+  }
+
+  // Paddle-keyer tone: scheduled at an exact performance-clock start time.
+  function playElementAt(sym, startPerf, unitValue) {
+    if (!audioCtx || !masterGain) return;
+    const delaySec = Math.max(0, (startPerf - performance.now()) / 1000) + 0.002;
+    const t0 = audioCtx.currentTime + delaySec;
+    const durSec = ((sym === '.' ? 1 : 3) * unitValue) / 1000;
+    scheduleTone(audioCtx, t0, t0 + durSec, masterGain);
+  }
+
+  function playErrorTone() {
+    ensureAudio()
+      .then(() => {
+        if (!audioCtx || !masterGain) return;
+        const now = audioCtx.currentTime + 0.008;
+        scheduleTone(audioCtx, now, now + 0.085, masterGain, { freq: 196, peak: 0.12, tri: 0.05 });
+        scheduleTone(audioCtx, now + 0.125, now + 0.21, masterGain, { freq: 165, peak: 0.12, tri: 0.05 });
+      })
+      .catch(() => {});
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Playback engine
+     ══════════════════════════════════════════════════════════════ */
+
+  function updatePlayLabels() {
+    playBtn.setAttribute('aria-label', t(state.playing ? 'play.ariaStop' : 'play.ariaPlay'));
+    playLabel.textContent = t(state.playing ? 'play.stop' : 'play.label');
+  }
+
+  function updateLoopUI() {
+    loopBtn.setAttribute('aria-pressed', String(state.loop));
+    loopBtn.setAttribute('aria-label', t(state.loop ? 'loop.ariaOn' : 'loop.ariaOff'));
+    loopBtn.title = t(state.loop ? 'loop.ariaOn' : 'loop.ariaOff');
+  }
+
+  function updateTransportUI(playing) {
+    playBtn.classList.toggle('is-playing', playing);
+    updatePlayLabels();
+    if (playing) panel.dataset.phase = 'playing';
+    else panel.dataset.phase = state.restChar ? 'idle' : 'empty';
+  }
+
+  function ensureNodeVisible(node) {
+    if (!node) return;
+    if (treeWrap.scrollWidth <= treeWrap.clientWidth + 4) return;
+    const wrapRect = treeWrap.getBoundingClientRect();
+    const rect = node.getBoundingClientRect();
+    const pad = 46;
+    if (rect.left < wrapRect.left + pad) {
+      treeWrap.scrollTo({ left: treeWrap.scrollLeft - (wrapRect.left + pad - rect.left), behavior: 'smooth' });
+    } else if (rect.right > wrapRect.right - pad) {
+      treeWrap.scrollTo({ left: treeWrap.scrollLeft + (rect.right - (wrapRect.right - pad)), behavior: 'smooth' });
+    }
+  }
+
+  function applyEvent(plan, ev, evIndex) {
+    const charChanged = ev.charIndex !== state.charIndex;
+
+    if (charChanged) {
+      state.charIndex = ev.charIndex;
+      setPlayingSymbols(plan, ev.charIndex, ev.symIndex);
+      if (state.mode === 'letter') {
+        setStatus('playing', 'status.playingMsg', { ch: ev.char });
+      } else {
+        const total = plan.chars.length;
+        const pos = String(ev.charIndex + 1).padStart(2, '0');
+        setStatus('playing', 'status.sending', { pos, total: String(total).padStart(2, '0') });
+      }
+      // pulse the root beacon at the start of each letter
+      if (rootEl) triggerPing(rootEl);
+    } else if (evIndex !== state.eventIndex) {
+      const syms = symbolsEl.children;
+      for (let i = 0; i < syms.length; i++) {
+        syms[i].classList.toggle('done', i < ev.symIndex);
+        syms[i].classList.toggle('on', i === ev.symIndex);
+      }
+    }
+
+    state.eventIndex = evIndex;
+
+    setTreePath(ev.code, ev.symIndex + 1, 'lit', { ping: true });
+
+    const currentCode = ev.code.slice(0, ev.symIndex + 1);
+    ensureNodeVisible(nodeEls.get(currentCode));
+  }
+
+  function tick(now) {
+    if (!state.playing || !state.plan || state.loopPending) return;
+    const plan = state.plan;
+    const elapsedUnits = (now - state.startPerf) / state.unitMs;
+
+    if (elapsedUnits < 0) {
+      state.raf = requestAnimationFrame(tick);
+      return;
+    }
+
+    let evIndex = -1;
+    for (let i = plan.events.length - 1; i >= 0; i--) {
+      if (plan.events[i].start <= elapsedUnits) { evIndex = i; break; }
+    }
+
+    if (evIndex >= 0 && evIndex !== state.eventIndex) {
+      applyEvent(plan, plan.events[evIndex], evIndex);
+    }
+
+    const last = plan.events[plan.events.length - 1];
+    const tailMs = state.mode === 'letter' ? 700 : 520;
+    const tailUnits = tailMs / state.unitMs;
+
+    if (elapsedUnits >= last.end + tailUnits) {
+      finishPlayback();
+      return;
+    }
+    state.raf = requestAnimationFrame(tick);
+  }
+
+  function finishPlayback() {
+    if (state.raf) { cancelAnimationFrame(state.raf); state.raf = 0; }
+    const plan = state.plan;
+    const mode = state.mode;
+    if (!plan) return;
+
+    const lastChar = plan.chars[plan.chars.length - 1].char;
+    state.eventIndex = -1;
+    state.charIndex = -1;
+
+    if (mode === 'message' && state.loop) {
+      setRestState(lastChar);
+      state.loopPending = true;
+      setStatus('playing', 'status.loop');
+      const loopPlan = plan;
+      state.loopTimer = setTimeout(() => {
+        state.loopTimer = null;
+        if (state.loopPending && state.playing && state.loop && state.plan === loopPlan) {
+          state.loopPending = false;
+          startPlayback('message');
+        }
+      }, 1150);
+      return;
+    }
+
+    state.playing = false;
+    state.loopPending = false;
+    state.plan = null;
+    state.mode = null;
+    setRestState(lastChar);
+    updateTransportUI(false);
+
+    if (mode === 'letter') {
+      if (state.view === VIEW.PRACTICE) {
+        panel.dataset.phase = 'idle';
+        setPracticeStatus();
+      } else {
+        setStatus('done', 'status.playDone', { ch: lastChar, glyphs: codeToGlyphs(MORSE[lastChar]) });
+      }
+    } else {
+      setStatus('done', 'status.sentDone', { n: plan.chars.length });
+    }
+  }
+
+  function stopPlayback(opts = {}) {
+    const { silent = false, toRest = true } = opts;
+
+    state.playbackSeq++;
+    if (state.raf) { cancelAnimationFrame(state.raf); state.raf = 0; }
+    if (state.loopTimer) { clearTimeout(state.loopTimer); state.loopTimer = null; }
+    stopAudioBus();
+
+    // Remember the letter that was on screen when the user pressed stop.
+    if (toRest && state.plan && state.charIndex >= 0 && state.plan.chars[state.charIndex]) {
+      state.restChar = state.plan.chars[state.charIndex].char;
+    }
+
+    state.playing = false;
+    state.loopPending = false;
+    state.plan = null;
+    state.mode = null;
+    state.eventIndex = -1;
+    state.charIndex = -1;
+
+    if (toRest) {
+      if (state.restChar) {
+        setRestState(state.restChar);
+      } else {
+        renderEmpty();
+        clearTree();
+        panel.dataset.phase = 'empty';
+      }
+    }
+    updateTransportUI(false);
+
+    if (!silent) {
+      if (state.view === VIEW.PRACTICE) {
+        panel.dataset.phase = 'idle';
+        setPracticeStatus();
+      } else if (state.message) {
+        setStatus('idle', 'status.stopped', { n: letterCount(state.message) });
+      } else {
+        setStatus('idle', 'status.emptyInput');
+      }
+    }
+  }
+
+  function dropManualBuffer() {
+    clearManualTimers();
+    if (manual.seq) manual.seq = '';
+    clearManualIndicator();
+    renderKeyedText();
+  }
+
+  async function startPlayback(mode, opts = {}) {
+    let text;
+    let singleChar = null;
+    if (mode === 'letter') {
+      singleChar = String(opts.char || '').toUpperCase();
+      if (!MORSE[singleChar]) return;
+      text = singleChar;
+    } else {
+      if (state.view !== VIEW.TRANSMIT) return;
+      text = state.message;
+    }
+
+    const plan = buildPlan(text, mode, singleChar);
+    if (!plan) return;
+
+    // Automatic playback takes over the key: stop manual presses and finish any
+    // pending keyed letter, or drop an unfinished buffer in practice mode.
+    cancelManualPress();
+    stopKeyer();
+    clearManualTimers();
+    if (state.view === VIEW.TRANSMIT) flushManualLetter();
+    else manual.seq = '';
+    clearManualIndicator();
+    renderKeyedText();
+
+    // Stop whatever is currently running, without touching the preview.
+    stopPlayback({ silent: true, toRest: false });
+    const seq = ++state.playbackSeq;
+
+    state.playing = true;
+    state.loopPending = false;
+    state.mode = mode;
+    state.plan = plan;
+    state.unitMs = 1200 / state.wpm;
+    state.eventIndex = -1;
+    state.charIndex = -1;
+    updateTransportUI(true);
+
+    if (mode === 'letter') {
+      setStatus('playing', 'status.playingMsg', { ch: singleChar });
+    } else {
+      setStatus('playing', 'status.sending', { pos: '01', total: String(plan.chars.length).padStart(2, '0') });
+    }
+
+    // Unlock / resume audio inside the user gesture.
+    try {
+      await ensureAudio();
+    } catch (err) {
+      console.warn('Audio unavailable:', err);
+    }
+    if (seq !== state.playbackSeq || !state.playing) return;
+
+    const leadSec = 0.12;
+    let audioStarted = false;
+    if (audioCtx && masterGain) {
+      const ctxStart = audioCtx.currentTime + leadSec;
+      schedulePlanAudio(plan, state.unitMs, ctxStart);
+      state.startPerf = performance.now() + Math.max(20, (ctxStart - audioCtx.currentTime) * 1000);
+      audioStarted = true;
+    }
+    if (!audioStarted) {
+      state.startPerf = performance.now() + 30;
+    }
+
+    state.raf = requestAnimationFrame(tick);
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Manual transcript helpers
+     ══════════════════════════════════════════════════════════════ */
+
+  function setKeyModeIndicator(sym) {
+    keyModeDot.classList.toggle('is-active', sym === 'dot');
+    keyModeDash.classList.toggle('is-active', sym === 'dash');
+  }
+
+  function clearManualIndicator() {
+    if (manual.press || keyer.running) return;
+    setKeyModeIndicator(null);
+    keyModule.dataset.last = '';
+  }
+
+  function resetMeter() {
+    keyMeterFill.style.transition = '';
+    keyMeterFill.style.width = '0%';
+    keyMeterFill.classList.remove('is-long');
+  }
+
+  function updateKeyButtons() {
+    const inPractice = state.view === VIEW.PRACTICE;
+    const hasBuffer = manual.seq.length > 0;
+    const hasTranscript = manual.text.length > 0;
+    const busy = !!manual.press || keyer.running;
+    keySpaceBtn.hidden = inPractice;
+    keySpaceBtn.disabled = !hasBuffer && !hasTranscript;
+    keySpaceBtn.textContent = t('key.space');
+    keySpaceBtn.setAttribute('aria-label', t('key.spaceAria'));
+    keyClearBtn.disabled = inPractice ? false : (!hasBuffer && !hasTranscript && !busy);
+    keyClearBtn.textContent = t(inPractice ? 'key.restart' : 'key.clear');
+    keyClearBtn.setAttribute('aria-label', t(inPractice ? 'key.restartAria' : 'key.clearAria'));
+  }
+
+  function renderKeyedText() {
+    keyedText.replaceChildren();
+    if (manual.text) keyedText.append(document.createTextNode(manual.text));
+    if (manual.seq) {
+      const letter = CODE_TO_CHAR[manual.seq];
+      if (letter) {
+        const span = document.createElement('span');
+        span.className = 'key-pending';
+        span.textContent = letter;
+        keyedText.append(span);
+      }
+    }
+    keyedText.scrollLeft = keyedText.scrollWidth;
+    updateKeyButtons();
+  }
+
+  function appendTransmitText(text) {
+    manual.text += text;
+    if (manual.text.length > 40) manual.text = manual.text.slice(-40);
+    transcripts.transmit = manual.text;
+  }
+
+  function clearCommitTimer() {
+    if (manual.commitTimer) {
+      clearTimeout(manual.commitTimer);
+      manual.commitTimer = null;
+    }
+  }
+
+  function clearSpaceTimer() {
+    if (manual.spaceTimer) {
+      clearTimeout(manual.spaceTimer);
+      manual.spaceTimer = null;
+    }
+  }
+
+  function clearManualTimers() {
+    clearCommitTimer();
+    clearSpaceTimer();
+  }
+
+  function manualKeyingStatusKey() {
+    return state.view === VIEW.PRACTICE ? 'status.keyingCheck' : 'status.keyingCommit';
+  }
+
+  // After the last tone of a letter, 3 units of silence end the letter and
+  // 7 units of silence add a word space. Both deadlines are measured from the
+  // END of the last tone (ITU-R M.1677-1 spacing), not from an arbitrary 1 s.
+  function armLetterCommit(toneEndPerf) {
+    clearManualTimers();
+    if (!manual.seq) return;
+    manual.lastToneEndAt = toneEndPerf;
+    const commitAt = toneEndPerf + letterGapMs();
+    const wordAt = toneEndPerf + wordGapMs();
+    manual.commitTimer = setTimeout(() => {
+      manual.commitTimer = null;
+      if (!manual.seq || manual.press || keyer.running) return;
+      commitManualLetter({ silent: false, visual: true });
+      if (state.view === VIEW.TRANSMIT) armWordSpace(wordAt);
+    }, Math.max(0, commitAt - performance.now()));
+  }
+
+  function armWordSpace(deadlinePerf) {
+    clearSpaceTimer();
+    if (state.view !== VIEW.TRANSMIT) return;
+    manual.spaceTimer = setTimeout(() => {
+      manual.spaceTimer = null;
+      if (manual.press || manual.seq || keyer.running) return;
+      if (manual.text && !manual.text.endsWith(' ')) {
+        appendTransmitText(' ');
+        renderKeyedText();
+      }
+    }, Math.max(0, deadlinePerf - performance.now()));
+  }
+
+  function commitManualLetter(opts = {}) {
+    const { silent = false, visual = true } = opts;
+    clearManualTimers();
+    if (!manual.seq) return null;
+
+    const letter = CODE_TO_CHAR[manual.seq];
+    manual.seq = '';
+    setKeyModeIndicator(null);
+    keyModule.dataset.last = '';
+    if (!letter) {
+      renderKeyedText();
+      return null;
+    }
+
+    if (state.view === VIEW.PRACTICE) {
+      if (practice.done) {
+        renderKeyedText();
+        return null;
+      }
+      practiceRegisterLetter(letter, { silent, visual });
+      return letter;
+    }
+
+    appendTransmitText(letter);
+    if (visual) {
+      state.restChar = letter;
+      renderPreview(letter);
+      setTreePath(MORSE[letter], MORSE[letter].length, 'rest');
+      panel.dataset.phase = 'idle';
+      if (!silent) setStatus('done', 'status.keyed', { ch: letter });
+    }
+    renderKeyedText();
+    return letter;
+  }
+
+  function flushManualLetter() {
+    clearManualTimers();
+    if (manual.seq) commitManualLetter({ silent: true, visual: false });
+  }
+
+  function rejectManualSequence() {
+    clearManualTimers();
+    manual.seq = '';
+    playErrorTone();
+    renderEmpty();
+    clearTree();
+    panel.dataset.phase = 'empty';
+    setStatus('error', state.view === VIEW.PRACTICE ? 'status.invalidPractice' : 'status.invalid');
+
+    readoutEl.classList.remove('is-shaking');
+    void readoutEl.offsetWidth;
+    readoutEl.classList.add('is-shaking');
+    clearTimeout(readoutEl._shakeTimer);
+    readoutEl._shakeTimer = setTimeout(() => readoutEl.classList.remove('is-shaking'), 440);
+
+    setKeyModeIndicator(null);
+    keyModule.dataset.last = '';
+    renderKeyedText();
+  }
+
+  /**
+   * Adds one dot/dash to the letter buffer. Returns false when the combination
+   * is invalid or when the practice prompt is already complete.
+   */
+  function acceptManualSymbol(sym) {
+    if (state.view === VIEW.PRACTICE && practice.done) {
+      remindPracticeDone();
+      return false;
+    }
+
+    let candidate = manual.seq + sym;
+    if (!isValidPrefix(candidate)) {
+      const currentLetter = manual.seq ? CODE_TO_CHAR[manual.seq] : null;
+      if (currentLetter && !hasChildren(manual.seq)) {
+        // The previous buffer is already a complete leaf (e.g. H, O, Z): start a new letter.
+        commitManualLetter({ silent: true, visual: false });
+        if (state.view === VIEW.PRACTICE && practice.done) {
+          renderKeyedText();
+          return false;
+        }
+        candidate = sym;
+      } else {
+        rejectManualSequence();
+        return false;
+      }
+    }
+
+    const letter = CODE_TO_CHAR[candidate];
+    if (!letter) {
+      rejectManualSequence();
+      return false;
+    }
+
+    manual.seq = candidate;
+    clearManualTimers();
+    if (state.view === VIEW.PRACTICE) practiceStartClock();
+
+    setKeyModeIndicator(sym === '.' ? 'dot' : 'dash');
+    keyModule.dataset.last = sym === '.' ? 'dot' : 'dash';
+    state.restChar = letter;
+
+    renderPreview(letter);
+    setTreePath(manual.seq, manual.seq.length, 'lit', { ping: true });
+    panel.dataset.phase = 'manual';
+    ensureNodeVisible(nodeEls.get(manual.seq));
+    setStatus('playing', manualKeyingStatusKey(), { ms: fmtMs(letterGapMs()) });
+    renderKeyedText();
+    return true;
+  }
+
+  function emitManualSymbol(sym) {
+    if (!acceptManualSymbol(sym)) return false;
+    manual.lastSymbol = sym;
+    playManualTone(sym);
+    return true;
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Manual telegraph key — single key (short press = dot, long = dash)
+     ══════════════════════════════════════════════════════════════ */
+
+  function beginManualPress(source, pointerId) {
+    if (state.keyMode !== KEY_MODE.SINGLE || manual.press) return;
+    if (state.view === VIEW.PRACTICE && practice.done) {
+      remindPracticeDone();
+      return;
+    }
+
+    // Unlock audio inside the actual press gesture so later tones stay responsive.
+    ensureAudio().catch(() => {});
+
+    if (state.playing || state.loopPending) stopPlayback({ silent: true, toRest: false });
+    clearManualTimers();
+    if (state.view === VIEW.PRACTICE) practiceStartClock();
+
+    // Dot/dash threshold sits halfway between 1 unit and 3 units (2u), with a
+    // 120 ms floor for human tapping. Fast speeds should use the dual paddle.
+    const threshold = dotDashThresholdMs();
+    const press = {
+      source,
+      pointerId: pointerId === undefined ? null : pointerId,
+      start: performance.now(),
+      long: false,
+      raf: 0
+    };
+    manual.press = press;
+
+    keyModule.dataset.state = 'pressing';
+    keyModule.dataset.long = 'false';
+    keyModule.dataset.last = '';
+    morseKey.classList.add('is-pressing');
+    morseKey.classList.remove('is-long');
+    setKeyModeIndicator('dot');
+
+    keyMeterFill.style.transition = 'none';
+    keyMeterFill.classList.remove('is-long');
+    keyMeterFill.style.width = '0%';
+    updateKeyButtons();
+
+    const step = (now) => {
+      if (manual.press !== press) return;
+      const t = Math.max(0, now - press.start);
+      let pct;
+
+      if (t >= threshold) {
+        if (!press.long) {
+          press.long = true;
+          keyModule.dataset.long = 'true';
+          morseKey.classList.add('is-long');
+          setKeyModeIndicator('dash');
+          keyMeterFill.classList.add('is-long');
+          emitManualSymbol('-');
+          if (manual.press !== press) return;
+        }
+        pct = 38 + Math.min(1, (t - threshold) / Math.max(180, threshold * 1.7)) * 62;
+      } else {
+        pct = (t / threshold) * 38;
+      }
+
+      keyMeterFill.style.width = pct.toFixed(1) + '%';
+      press.raf = requestAnimationFrame(step);
+    };
+    press.raf = requestAnimationFrame(step);
+  }
+
+  function cancelManualPress() {
+    const press = manual.press;
+    if (!press) return;
+    cancelAnimationFrame(press.raf);
+    manual.press = null;
+    keyModule.dataset.state = 'idle';
+    keyModule.dataset.long = 'false';
+    morseKey.classList.remove('is-pressing', 'is-long');
+    resetMeter();
+    updateKeyButtons();
+  }
+
+  function endManualPress(source) {
+    const press = manual.press;
+    if (!press) return;
+    if (source && press.source !== source) return;
+
+    cancelAnimationFrame(press.raf);
+    manual.press = null;
+
+    keyModule.dataset.state = 'idle';
+    keyModule.dataset.long = 'false';
+    morseKey.classList.remove('is-pressing', 'is-long');
+    resetMeter();
+
+    if (!press.long) {
+      // Released before the threshold → short press → dot.
+      emitManualSymbol('.');
+    }
+    updateKeyButtons();
+    if (manual.seq) armLetterCommit(performance.now());
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Manual telegraph key — dual-paddle keyer (Iambic A rhythm + memory)
+     ══════════════════════════════════════════════════════════════ */
+
+  function paddleSources(sym) {
+    return sym === 'dot' ? keyer.dotSources : keyer.dashSources;
+  }
+
+  function paddleDown(sym) {
+    return paddleSources(sym).size > 0;
+  }
+
+  function bothPaddlesReleased() {
+    return !paddleDown('dot') && !paddleDown('dash');
+  }
+
+  function updatePaddleVisuals() {
+    const sounding = keyer.activeElement && !keyer.activeElement.gapShown ? keyer.activeElement.sym : null;
+    dotKey.classList.toggle('is-pressing', paddleDown('dot'));
+    dashKey.classList.toggle('is-pressing', paddleDown('dash'));
+    dotKey.classList.toggle('is-sending', sounding === 'dot');
+    dashKey.classList.toggle('is-sending', sounding === 'dash');
+  }
+
+  function updatePaddleModuleState() {
+    if (state.keyMode !== KEY_MODE.PADDLE) return;
+    const active = keyer.running || !bothPaddlesReleased();
+    keyModule.dataset.state = active ? 'pressing' : 'idle';
+    if (!active) keyModule.dataset.long = 'false';
+  }
+
+  function selectNextKeyerElement() {
+    const memory = keyer.memory;
+    keyer.memory = null;
+    const dot = paddleDown('dot');
+    const dash = paddleDown('dash');
+
+    if (dot && dash) {
+      if (keyer.lastElement) return keyer.lastElement === 'dot' ? 'dash' : 'dot';
+      return keyer.order || keyer.pendingTap || 'dot';
+    }
+    // Paddle memory: a quick tap on the other lever is sent next, even if the
+    // first lever is still held, then repetition resumes on the following boundary.
+    if (memory) return memory;
+    if (dot) return 'dot';
+    if (dash) return 'dash';
+    if (keyer.pendingTap && !keyer.lastElement) return keyer.pendingTap;
+    return null;
+  }
+
+  function startKeyerElement(sym) {
+    const now = performance.now();
+    // After a long stall (background tab / debugger), restart the timeline
+    // immediately instead of emitting a burst of catch-up elements.
+    if (keyer.cursorPerf < now - 35) keyer.cursorPerf = now + 0.004;
+
+    const scheduledStart = keyer.cursorPerf;
+    const startPerf = Math.max(scheduledStart, now);
+    const unit = unitMs();
+    const duration = (sym === 'dot' ? 1 : 3) * unit;
+    const symbol = sym === 'dot' ? '.' : '-';
+
+    if (state.view === VIEW.PRACTICE && practice.done) {
+      finishKeyerStream({ scheduleCommit: false });
+      return;
+    }
+
+    const ok = acceptManualSymbol(symbol);
+    if (!ok) {
+      // Invalid combination or completed prompt: stop the stream. Keep physical
+      // paddle state until the user releases, so a held key cannot re-trigger.
+      finishKeyerStream({ scheduleCommit: false, keepPaddles: true });
+      updatePaddleModuleState();
+      return;
+    }
+
+    keyer.pendingTap = null;
+    keyer.lastElement = sym;
+    keyer.lastElementEndPerf = startPerf + duration;
+    // Keep the timeline anchored to scheduledStart (drift-free); a few ms of
+    // timer lateness shortens the gap instead of accumulating over the letter.
+    keyer.cursorPerf = scheduledStart + duration + unit;
+    keyer.activeElement = { sym, startPerf, endPerf: startPerf + duration, gapShown: false };
+
+    setKeyModeIndicator(sym);
+    keyMeterFill.classList.toggle('is-long', sym === 'dash');
+    keyModule.dataset.long = sym === 'dash' ? 'true' : 'false';
+    updatePaddleVisuals();
+    playElementAt(symbol, startPerf, unit);
+    updateKeyButtons();
+  }
+
+  function finishKeyerStream(opts = {}) {
+    const { scheduleCommit = true, keepPaddles = false } = opts;
+    if (keyer.polling) {
+      clearInterval(keyer.polling);
+      keyer.polling = null;
+    }
+    const lastEnd = keyer.lastElementEndPerf;
+    const hadElement = keyer.lastElement !== null;
+
+    keyer.running = false;
+    keyer.activeElement = null;
+    keyer.lastElement = null;
+    keyer.memory = null;
+    keyer.cursorPerf = 0;
+    if (!keepPaddles) {
+      keyer.dotSources.clear();
+      keyer.dashSources.clear();
+      keyer.pendingTap = null;
+      keyer.order = null;
+    }
+
+    resetMeter();
+    updatePaddleVisuals();
+    if (!keepPaddles) {
+      keyModule.dataset.state = 'idle';
+      keyModule.dataset.long = 'false';
+    }
+    setKeyModeIndicator(null);
+    keyModule.dataset.last = '';
+    updateKeyButtons();
+
+    // The keyer stops at the end of the 1-unit gap after the last tone, so
+    // 2 more units of silence complete the 3-unit letter gap.
+    if (scheduleCommit && hadElement && manual.seq) armLetterCommit(lastEnd);
+  }
+
+  function keyerTick() {
+    if (!keyer.running) return;
+    const now = performance.now();
+    const act = keyer.activeElement;
+
+    if (act) {
+      if (!act.gapShown && now >= act.endPerf) {
+        act.gapShown = true;
+        keyMeterFill.style.width = '0%';
+        updatePaddleVisuals();
+      } else if (!act.gapShown) {
+        const progress = Math.min(1, Math.max(0, (now - act.startPerf) / Math.max(1, act.endPerf - act.startPerf)));
+        const targetPct = act.sym === 'dot' ? 38 : 100;
+        keyMeterFill.style.width = (targetPct * progress).toFixed(1) + '%';
+      }
+    }
+
+    if (now < keyer.cursorPerf) return;
+    const sym = selectNextKeyerElement();
+    if (!sym) {
+      finishKeyerStream();
+      return;
+    }
+    startKeyerElement(sym);
+  }
+
+  function startKeyerIfNeeded() {
+    if (state.keyMode !== KEY_MODE.PADDLE || keyer.running) return;
+    const down = !bothPaddlesReleased();
+    if (!down && !keyer.pendingTap) return;
+    if (state.view === VIEW.PRACTICE && practice.done) {
+      keyer.pendingTap = null;
+      return;
+    }
+
+    keyer.running = true;
+    keyer.lastElement = null;
+    keyer.activeElement = null;
+    keyer.memory = null;
+    keyer.lastElementEndPerf = 0;
+    keyer.cursorPerf = performance.now() + 0.008;
+    if (!keyer.order) {
+      keyer.order = down ? (paddleDown('dot') ? 'dot' : 'dash') : keyer.pendingTap;
+    }
+    keyMeterFill.style.transition = 'none';
+    keyModule.dataset.state = 'pressing';
+    keyer.polling = setInterval(keyerTick, 4);
+    keyerTick();
+  }
+
+  function stopKeyer() {
+    if (keyer.polling) {
+      clearInterval(keyer.polling);
+      keyer.polling = null;
+    }
+    keyer.running = false;
+    keyer.activeElement = null;
+    keyer.lastElement = null;
+    keyer.lastElementEndPerf = 0;
+    keyer.memory = null;
+    keyer.pendingTap = null;
+    keyer.order = null;
+    keyer.cursorPerf = 0;
+    keyer.dotSources.clear();
+    keyer.dashSources.clear();
+    keyModule.dataset.state = 'idle';
+    keyModule.dataset.long = 'false';
+    resetMeter();
+    updatePaddleVisuals();
+    setKeyModeIndicator(null);
+    keyModule.dataset.last = '';
+    updateKeyButtons();
+  }
+
+  function beginPaddle(sym, source) {
+    if (state.keyMode !== KEY_MODE.PADDLE) return;
+    if (state.view === VIEW.PRACTICE && practice.done) {
+      remindPracticeDone();
+      return;
+    }
+
+    const sources = paddleSources(sym);
+    if (sources.has(source)) return;
+    const wasAnyDown = !bothPaddlesReleased();
+    const alreadyThisDown = paddleDown(sym);
+    sources.add(source);
+
+    if (!wasAnyDown && !keyer.running) {
+      keyer.order = sym;
+      keyer.pendingTap = sym;
+      if (state.playing || state.loopPending) stopPlayback({ silent: true, toRest: false });
+      clearManualTimers();
+      if (state.view === VIEW.PRACTICE) practiceStartClock();
+    } else if (keyer.running && !alreadyThisDown) {
+      // A quick tap on one lever while an element is sounding is remembered
+      // and sent next (paddle memory). If both levers are still held at the
+      // boundary, the iambic alternation rule takes over and this is cleared.
+      keyer.memory = sym;
+    }
+
+    if (keyer.running) keyModule.dataset.state = 'pressing';
+    updatePaddleVisuals();
+    updateKeyButtons();
+
+    // Create / resume the audio context synchronously, then start immediately.
+    ensureAudio().catch(() => {});
+    startKeyerIfNeeded();
+  }
+
+  function endPaddle(sym, source, cancelled = false) {
+    const sources = paddleSources(sym);
+    if (!sources.delete(source)) return;
+    if (cancelled && !keyer.running && bothPaddlesReleased()) keyer.pendingTap = null;
+    updatePaddleVisuals();
+    updatePaddleModuleState();
+    updateKeyButtons();
+  }
+
+  function abortActiveInput() {
+    cancelManualPress();
+    stopKeyer();
+    clearManualTimers();
+    if (manual.seq) manual.seq = '';
+    clearManualIndicator();
+    renderKeyedText();
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     View / key-mode switching
+     ══════════════════════════════════════════════════════════════ */
+
+  function updateKeyCaption() {
+    const lg = fmtMs(letterGapMs());
+    const wg = fmtMs(wordGapMs());
+    const hold = Math.round(dotDashThresholdMs());
+    const inPractice = state.view === VIEW.PRACTICE;
+    const paddle = state.keyMode === KEY_MODE.PADDLE;
+    const fast = state.wpm >= 26 ? t('caption.fast') : '';
+
+    if (paddle) {
+      keyCaption.textContent = t(inPractice ? 'caption.paddleCheck' : 'caption.paddleCommit', { ms: lg });
+      keyCaption.title = t('caption.title.paddle');
+    } else if (inPractice) {
+      keyCaption.textContent = t('caption.singleCheck', { ms: lg, fast });
+      keyCaption.title = t('caption.title.singleCheck', { hold, gap: lg, word: wg });
+    } else {
+      keyCaption.textContent = t('caption.singleCommit', { ms: lg, word: wg, fast });
+      keyCaption.title = t('caption.title.singleCommit', { hold, gap: lg, word: wg });
+    }
+  }
+
+  function updateTimingTip() {
+    timingDetail.textContent = t('tip.unit', { wpm: state.wpm, ms: Math.round(unitMs()) });
+    const fast = state.wpm >= 26;
+    speedAdvice.textContent = t(fast ? 'tip.adviceFast' : 'tip.adviceStart');
+    speedAdvice.classList.toggle('is-fast', fast);
+  }
+
+  function updateKeyModeUI() {
+    const paddle = state.keyMode === KEY_MODE.PADDLE;
+    keyModule.dataset.keymode = state.keyMode;
+    keyModeTabs.forEach((btn) => {
+      const active = btn.dataset.keymode === state.keyMode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    keyModeDotText.textContent = t(paddle ? 'key.modeDualDot' : 'key.modeSingleDot');
+    keyModeDashText.textContent = t(paddle ? 'key.modeDualDash' : 'key.modeSingleDash');
+    morseKey.setAttribute('aria-label', t('key.morseAria'));
+    updateKeyCaption();
+  }
+
+  function setKeyModeSetting(mode) {
+    if (mode !== KEY_MODE.SINGLE && mode !== KEY_MODE.PADDLE) return;
+    if (state.keyMode === mode) return;
+
+    cancelManualPress();
+    stopKeyer();
+    clearManualTimers();
+    manual.seq = '';
+    clearManualIndicator();
+    resetMeter();
+    state.keyMode = mode;
+    updateKeyModeUI();
+    renderKeyedText();
+
+    if (!state.playing && !state.loopPending) {
+      if (state.view === VIEW.TRANSMIT) showMessageStandby();
+      else showPracticeStandby();
+
+      if (!(state.view === VIEW.PRACTICE && practice.done)) {
+        if (mode === KEY_MODE.PADDLE) {
+          setStatus('idle', 'status.paddleHint');
+        } else {
+          setStatus('idle', 'status.singleHint', { ms: Math.round(dotDashThresholdMs()) });
+        }
+      }
+    }
+  }
+
+  function switchView(view) {
+    if (view !== VIEW.TRANSMIT && view !== VIEW.PRACTICE) return;
+    if (state.view === view) return;
+
+    transcripts[state.view] = manual.text;
+    if (state.view === VIEW.PRACTICE) practicePauseClock();
+    stopPlayback({ silent: true, toRest: false });
+    abortActiveInput();
+
+    state.view = view;
+    panel.dataset.view = view;
+    viewTabs.forEach((tab) => {
+      const active = tab.dataset.view === view;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+    });
+    transmitView.hidden = view !== VIEW.TRANSMIT;
+    practiceView.hidden = view !== VIEW.PRACTICE;
+
+    if (view === VIEW.PRACTICE) {
+      if (!practice.target) {
+        manual.text = '';
+        nextPractice();
+      } else {
+        manual.text = transcripts.practice || '';
+        renderKeyedText();
+        showPracticeStandby();
+      }
+    } else {
+      manual.text = transcripts.transmit || '';
+      renderKeyedText();
+      showMessageStandby();
+    }
+    updateKeyCaption();
+    updateKeyButtons();
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Language
+     ══════════════════════════════════════════════════════════════ */
+
+  function readSavedLang() {
+    try {
+      const saved = localStorage.getItem('morse-lang');
+      if (saved && I18N[saved]) return saved;
+    } catch (err) { /* noop */ }
+    return 'zh';
+  }
+
+  function applyStaticI18n() {
+    $$('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    $$('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
+    $$('[data-i18n-title]').forEach((el) => el.setAttribute('title', t(el.dataset.i18nTitle)));
+    $$('[data-i18n-placeholder]').forEach((el) => el.setAttribute('placeholder', t(el.dataset.i18nPlaceholder)));
+    langBtns.forEach((btn) => {
+      const active = btn.dataset.lang === state.lang;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+      btn.title = t(btn.dataset.lang === 'zh' ? 'lang.zhTitle' : 'lang.enTitle');
+    });
+  }
+
+  function setLanguage(lang, opts = {}) {
+    if (!I18N[lang]) return;
+    state.lang = lang;
+    if (opts.persist !== false) {
+      try { localStorage.setItem('morse-lang', lang); } catch (err) { /* noop */ }
+    }
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.title = t('doc.title');
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) metaDesc.setAttribute('content', t('doc.desc'));
+
+    applyStaticI18n();
+    keyedText.dataset.placeholder = t('key.waiting');
+    refreshTreeLabels();
+    updateKeyModeUI();
+    updateTimingTip();
+    updatePlayLabels();
+    updateLoopUI();
+    updateMuteUI();
+    renderPracticeUI();
+    renderKeyedText();
+    refreshStatus();
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Message input, presets, controls
+     ══════════════════════════════════════════════════════════════ */
+
+  function updateMessageDependentUI() {
+    chips.forEach((chip) => {
+      chip.classList.toggle('is-active', chip.dataset.preset === state.message);
+    });
+    clearBtn.hidden = input.value.length === 0;
+    playBtn.disabled = !state.message;
+  }
+
+  function showMessageStandby() {
+    clearManualIndicator();
+    state.restChar = null;
+    renderEmpty();
+    clearTree();
+    updateTransportUI(false);
+    panel.dataset.phase = state.message ? 'idle' : 'empty';
+    if (state.message) setStatus('idle', 'status.ready', { n: letterCount(state.message) });
+    else setStatus('idle', 'status.emptyInput');
+  }
+
+  function applyMessage(rawText, opts = {}) {
+    const clean = sanitizeInput(rawText);
+    if (opts.syncInput) {
+      if (input.value !== clean) input.value = clean;
+      if (document.activeElement === input) input.setSelectionRange(clean.length, clean.length);
+    }
+    state.message = clean.replace(/\s+$/, '');
+
+    cancelManualPress();
+    stopKeyer();
+    clearManualTimers();
+    flushManualLetter();
+    clearManualIndicator();
+
+    if (state.playing || state.loopPending) {
+      stopPlayback({ silent: true, toRest: false });
+    }
+
+    updateMessageDependentUI();
+    showMessageStandby();
+  }
+
+  function updateSpeedUI() {
+    wpmLabel.textContent = `${state.wpm} WPM`;
+    const min = Number(speedInput.min);
+    const max = Number(speedInput.max);
+    const pct = ((state.wpm - min) / (max - min)) * 100;
+    speedInput.style.setProperty('--fill', `${pct}%`);
+  }
+
+  let treeCenterTimer = 0;
+
+  function centerTree(behavior = 'auto') {
+    if (treeWrap.scrollWidth <= treeWrap.clientWidth + 4) return;
+    const wrapRect = treeWrap.getBoundingClientRect();
+    const anchorRect = (rootEl || svg).getBoundingClientRect();
+    const max = treeWrap.scrollWidth - treeWrap.clientWidth;
+    const left = Math.max(0, Math.min(max,
+      treeWrap.scrollLeft + (anchorRect.left + anchorRect.width / 2) - (wrapRect.left + wrapRect.width / 2)));
+    if (behavior === 'smooth') treeWrap.scrollTo({ left, behavior });
+    else treeWrap.scrollLeft = left;
+  }
+
+  function activateNode(char) {
+    if (!MORSE[char]) return;
+    startPlayback('letter', { char });
+  }
+
+  function isTypingElement(el) {
+    return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Events
+     ══════════════════════════════════════════════════════════════ */
+
+  function handleMessageInput() {
+    const raw = input.value;
+    const caret = input.selectionStart === null ? raw.length : input.selectionStart;
+    const clean = sanitizeInput(raw);
+    if (clean !== raw) {
+      // Preserve the caret position while filtering invalid characters or
+      // uppercasing, instead of jumping to the end on every keystroke.
+      const before = sanitizeInput(raw.slice(0, caret));
+      const pos = Math.min(before.length, clean.length);
+      input.value = clean;
+      try { input.setSelectionRange(pos, pos); } catch (err) { /* noop */ }
+    }
+    applyMessage(clean, { syncInput: false });
+  }
+
+  function bindEvents() {
+    // Tabs
+    viewTabs.forEach((tab, idx) => {
+      tab.addEventListener('click', () => switchView(tab.dataset.view));
+      tab.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        const next = viewTabs[(idx + dir + viewTabs.length) % viewTabs.length];
+        next.focus();
+        switchView(next.dataset.view);
+      });
+    });
+
+    keyModeTabs.forEach((btn) => {
+      btn.addEventListener('click', () => setKeyModeSetting(btn.dataset.keymode));
+    });
+
+    langBtns.forEach((btn) => {
+      btn.addEventListener('click', () => setLanguage(btn.dataset.lang));
+    });
+
+    practiceResetBtn.addEventListener('click', restartPractice);
+    practiceNextBtn.addEventListener('click', nextPractice);
+
+    // Tree interactions (event delegation)
+    svg.addEventListener('click', (e) => {
+      const node = e.target.closest ? e.target.closest('.node[data-char]') : null;
+      if (!node) return;
+      activateNode(node.dataset.char);
+      if (e.detail > 0) {
+        try { node.blur(); } catch (err) { /* noop */ }
+      }
+    });
+
+    svg.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const node = e.target.closest ? e.target.closest('.node[data-char]') : null;
+      if (!node) return;
+      e.preventDefault();
+      activateNode(node.dataset.char);
+    });
+
+    // Message field
+    input.addEventListener('input', handleMessageInput);
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (state.message) {
+          startPlayback('message');
+          input.blur();
+        }
+      } else if (e.key === 'Escape') {
+        if (state.playing || state.loopPending) stopPlayback();
+        input.blur();
+      }
+    });
+
+    clearBtn.addEventListener('click', () => {
+      input.value = '';
+      applyMessage('', { syncInput: false });
+      input.focus();
+    });
+
+    // Presets: fill the field and transmit right away.
+    chips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const preset = chip.dataset.preset;
+        applyMessage(preset, { syncInput: true });
+        startPlayback('message');
+      });
+    });
+
+    // Transport
+    playBtn.addEventListener('click', () => {
+      if (state.playing || state.loopPending) stopPlayback();
+      else startPlayback('message');
+    });
+
+    loopBtn.addEventListener('click', () => {
+      state.loop = !state.loop;
+      updateLoopUI();
+
+      // If we are in the pause before the next loop, respect the new setting immediately.
+      if (!state.loop && state.loopPending) {
+        if (state.loopTimer) { clearTimeout(state.loopTimer); state.loopTimer = null; }
+        const count = state.plan ? state.plan.chars.length : letterCount(state.message);
+        state.loopPending = false;
+        state.playing = false;
+        state.plan = null;
+        state.mode = null;
+        updateTransportUI(false);
+        panel.dataset.phase = 'idle';
+        setStatus('done', 'status.sentDone', { n: count });
+      }
+    });
+
+    muteBtn.addEventListener('click', () => setMuted(!state.muted));
+
+    // Speed: label follows while dragging; playback restarts on release (change).
+    speedInput.addEventListener('input', () => {
+      state.wpm = Number(speedInput.value);
+      updateSpeedUI();
+      updateKeyCaption();
+      updateTimingTip();
+    });
+
+    speedInput.addEventListener('change', () => {
+      if (state.view !== VIEW.TRANSMIT || !state.playing || !state.plan) return;
+      const mode = state.mode;
+      const char = state.plan.chars[0] ? state.plan.chars[0].char : null;
+      if (mode === 'letter' && char) startPlayback('letter', { char });
+      else if (mode === 'message') startPlayback('message');
+    });
+
+    // ── Single key · pointer (mouse / touch / pen) ──
+    morseKey.addEventListener('pointerdown', (e) => {
+      if (state.keyMode !== KEY_MODE.SINGLE) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      if (morseKey.setPointerCapture) {
+        try { morseKey.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+      }
+      beginManualPress('pointer', e.pointerId);
+    });
+
+    const matchesSinglePointer = (e) => {
+      if (!manual.press || manual.press.source !== 'pointer') return false;
+      if (e && e.pointerId !== undefined && manual.press.pointerId !== null && e.pointerId !== manual.press.pointerId) return false;
+      return true;
+    };
+    const releaseSinglePointer = (e) => {
+      if (!matchesSinglePointer(e)) return;
+      endManualPress('pointer');
+    };
+    const cancelSinglePointer = (e) => {
+      if (!matchesSinglePointer(e)) return;
+      cancelManualPress();
+      dropManualBuffer();
+    };
+
+    morseKey.addEventListener('pointerup', releaseSinglePointer);
+    window.addEventListener('pointerup', releaseSinglePointer);
+    morseKey.addEventListener('pointercancel', cancelSinglePointer);
+    window.addEventListener('pointercancel', cancelSinglePointer);
+    morseKey.addEventListener('lostpointercapture', (e) => {
+      if (matchesSinglePointer(e)) cancelSinglePointer(e);
+    });
+    morseKey.addEventListener('contextmenu', (e) => e.preventDefault());
+    morseKey.addEventListener('dragstart', (e) => e.preventDefault());
+
+    // ── Dual paddle · pointer ──
+    const bindPaddlePointer = (btn, sym) => {
+      btn.addEventListener('pointerdown', (e) => {
+        if (state.keyMode !== KEY_MODE.PADDLE) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        if (btn.setPointerCapture) {
+          try { btn.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+        }
+        beginPaddle(sym, 'p' + e.pointerId);
+      });
+      btn.addEventListener('lostpointercapture', (e) => {
+        const source = 'p' + e.pointerId;
+        if (paddleSources(sym).has(source)) endPaddle(sym, source, true);
+      });
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      btn.addEventListener('dragstart', (e) => e.preventDefault());
+      // Keyboard / screen-reader activation (e.detail === 0) sends one element.
+      btn.addEventListener('click', (e) => {
+        if (e.detail !== 0 || state.keyMode !== KEY_MODE.PADDLE) return;
+        const source = 'a11y';
+        beginPaddle(sym, source);
+        setTimeout(() => endPaddle(sym, source, false), 30);
+      });
+    };
+    bindPaddlePointer(dotKey, 'dot');
+    bindPaddlePointer(dashKey, 'dash');
+
+    const releaseWindowPaddle = (e, cancelled) => {
+      if (e.pointerId === undefined) return;
+      const source = 'p' + e.pointerId;
+      if (paddleSources('dot').has(source)) endPaddle('dot', source, cancelled);
+      if (paddleSources('dash').has(source)) endPaddle('dash', source, cancelled);
+    };
+    window.addEventListener('pointerup', (e) => releaseWindowPaddle(e, false));
+    window.addEventListener('pointercancel', (e) => releaseWindowPaddle(e, true));
+
+    // ── Single key · Space bar ──
+    document.addEventListener('keydown', (e) => {
+      if (state.keyMode !== KEY_MODE.SINGLE) return;
+      if (e.code !== 'Space' && e.key !== ' ') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const active = document.activeElement;
+      if (isTypingElement(active)) return;
+      if (active && active !== document.body && active !== document.documentElement && active !== morseKey) {
+        const interactive = active.closest && active.closest('button, a, [role="button"], input, select, textarea, [contenteditable="true"]');
+        if (interactive) return; // let focused controls keep their native Space behaviour
+      }
+
+      e.preventDefault();
+      if (!e.repeat) beginManualPress('keyboard');
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (e.code !== 'Space' && e.key !== ' ') return;
+      if (manual.press && manual.press.source === 'keyboard') {
+        e.preventDefault();
+        endManualPress('keyboard');
+      }
+    });
+
+    // ── Dual paddle · keyboard F (dot) / J (dash) ──
+    document.addEventListener('keydown', (e) => {
+      if (state.keyMode !== KEY_MODE.PADDLE) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (isTypingElement(document.activeElement)) return;
+      const sym = e.code === 'KeyF' ? 'dot' : e.code === 'KeyJ' ? 'dash' : null;
+      if (!sym) return;
+      e.preventDefault();
+      beginPaddle(sym, 'key');
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (state.keyMode !== KEY_MODE.PADDLE) return;
+      const sym = e.code === 'KeyF' ? 'dot' : e.code === 'KeyJ' ? 'dash' : null;
+      if (!sym) return;
+      const source = 'key';
+      if (paddleSources(sym).has(source)) {
+        e.preventDefault();
+        endPaddle(sym, source, false);
+      }
+    });
+
+    // Pointer clicks release focus so the Space / F / J keys reach the telegraph key.
+    // Keyboard activation (detail === 0) keeps focus on the button for accessibility.
+    [playBtn, loopBtn, muteBtn, clearBtn, keySpaceBtn, keyClearBtn, ...chips,
+      ...viewTabs, ...keyModeTabs, ...langBtns, practiceResetBtn, practiceNextBtn].forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        if (e.detail > 0) btn.blur();
+      });
+    });
+
+    // ── Manual transcript helpers ──
+    keySpaceBtn.addEventListener('click', handleKeySpace);
+    keyClearBtn.addEventListener('click', handleKeyClear);
+
+    // Losing focus / hiding the tab must cancel, not emit an accidental dot.
+    const handleInterruption = () => {
+      const hadInput = !!manual.press || keyer.running ||
+        keyer.dotSources.size > 0 || keyer.dashSources.size > 0 || manual.seq.length > 0;
+      abortActiveInput();
+      if (state.view === VIEW.PRACTICE) {
+        practicePauseClock();
+        if (!state.playing && hadInput) showPracticeStandby();
+      } else if (!state.playing && !state.loopPending && hadInput) {
+        showMessageStandby();
+      }
+    };
+    window.addEventListener('blur', handleInterruption);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) handleInterruption();
+    });
+
+    // Keep the root centred when moving between narrow and wide layouts.
+    window.addEventListener('resize', () => {
+      clearTimeout(treeCenterTimer);
+      treeCenterTimer = setTimeout(() => {
+        if (!state.playing) centerTree('auto');
+      }, 160);
+    });
+  }
+
+  function handleKeySpace() {
+    if (state.view === VIEW.PRACTICE) {
+      if (manual.seq) commitManualLetter({ silent: true, visual: true });
+      return;
+    }
+    if (manual.seq) commitManualLetter({ silent: true, visual: true });
+    if (manual.text && !manual.text.endsWith(' ')) {
+      appendTransmitText(' ');
+      renderKeyedText();
+    }
+  }
+
+  function handleKeyClear() {
+    if (state.view === VIEW.PRACTICE) {
+      restartPractice();
+      return;
+    }
+
+    cancelManualPress();
+    stopKeyer();
+    clearManualTimers();
+    manual.seq = '';
+    manual.text = '';
+    transcripts.transmit = '';
+    clearManualIndicator();
+    resetMeter();
+    renderKeyedText();
+
+    if (state.playing || state.loopPending) return;
+
+    state.restChar = null;
+    renderEmpty();
+    clearTree();
+    updateTransportUI(false);
+    if (state.message) {
+      panel.dataset.phase = 'idle';
+      setStatus('idle', 'status.ready', { n: letterCount(state.message) });
+    } else {
+      panel.dataset.phase = 'empty';
+      setStatus('idle', 'status.emptyInput');
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Init
+     ══════════════════════════════════════════════════════════════ */
+
+  function init() {
+    state.lang = readSavedLang();
+    buildTree();
+    state.wpm = Number(speedInput.value);
+    updateKeyModeUI();
+    bindEvents();
+    updateSpeedUI();
+    renderKeyedText();
+    applyMessage(input.value, { syncInput: true });
+    setLanguage(state.lang, { persist: false });
+
+    // Live elapsed time while a prompt is in progress.
+    setInterval(() => {
+      if (state.view === VIEW.PRACTICE && practice.startedAt && !practice.done) {
+        renderPracticeMeta();
+      }
+    }, 200);
+
+    requestAnimationFrame(() => requestAnimationFrame(() => centerTree('auto')));
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
